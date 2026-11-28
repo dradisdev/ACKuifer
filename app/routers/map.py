@@ -2,7 +2,6 @@
 
 import logging
 import time
-import urllib.parse
 
 import httpx
 from fastapi import APIRouter, Form, Request
@@ -62,9 +61,28 @@ def index(request: Request):
     return templates.TemplateResponse("index.html", {"request": request})
 
 
-@router.post("/search")
-def search(address: str = Form(...)):
-    """Geocode address via Nominatim, resolve neighborhood, redirect to map."""
+def _render_map(request: Request, search_address: str = "", search=None,
+                search_error: str = "", debug: int = 0):
+    is_admin = _is_authenticated(request)
+    return templates.TemplateResponse("map.html", {
+        "request": request,
+        "mapbox_token": settings.mapbox_public_token,
+        "search_address": search_address,
+        "search": search,
+        "search_error": search_error,
+        "debug_mode": (debug == 1) and is_admin,
+        "is_admin": is_admin,
+    })
+
+
+@router.post("/search", response_class=HTMLResponse)
+def search(request: Request, address: str = Form(...)):
+    """Geocode address via Nominatim, resolve neighborhood, show it on the map.
+
+    F-3 privacy: the typed address and its coordinates never go into a URL (so not
+    into the address bar, browser history or request logs) and are never logged.
+    The map is rendered directly in the POST response instead of a redirect.
+    """
     address = address.strip()
     if not address:
         return RedirectResponse(url="/map", status_code=303)
@@ -79,36 +97,30 @@ def search(address: str = Form(...)):
 
     try:
         results = _nominatim_search(address)
-    except Exception:
-        logger.exception("Nominatim geocode failed for: %s", address)
-        error = urllib.parse.urlencode({"search_error": "Address search is temporarily unavailable — please try again in a few minutes."})
-        return RedirectResponse(url=f"/map?{error}", status_code=303)
+    except Exception as e:
+        # Type only: httpx error messages contain the request URL, which holds the address.
+        logger.error("Nominatim geocode failed (%s)", type(e).__name__)
+        return _render_map(request, search_address=address, search_error=(
+            "Address search is temporarily unavailable — please try again in a few minutes."))
 
     if not results:
-        logger.info("No geocode results for: %s", address)
-        error = urllib.parse.urlencode({"search_error": f"No results found for \"{address}\". Try a street address like \"10 Surfside Road\"."})
-        return RedirectResponse(url=f"/map?{error}", status_code=303)
+        logger.info("No geocode results for a map search")
+        return _render_map(request, search_address=address, search_error=(
+            f"No results found for \"{address}\". Try a street address like \"10 Surfside Road\"."))
 
     lat = float(results[0]["lat"])
     lng = float(results[0]["lon"])
     neighborhood = lookup_neighborhood(lat, lng)
+    return _render_map(request, search_address=address,
+                       search={"lat": lat, "lng": lng, "neighborhood": neighborhood})
 
-    params = urllib.parse.urlencode({
-        "lat": f"{lat:.6f}",
-        "lng": f"{lng:.6f}",
-        "neighborhood": neighborhood,
-        "search_address": address,
-    })
-    return RedirectResponse(url=f"/map?{params}", status_code=303)
+
+@router.get("/search")
+def search_get():
+    """A reloaded or bookmarked search page has no address: go to the plain map."""
+    return RedirectResponse(url="/map", status_code=303)
 
 
 @router.get("/map", response_class=HTMLResponse)
-def map_page(request: Request, search_address: str = "", debug: int = 0):
-    is_admin = _is_authenticated(request)
-    return templates.TemplateResponse("map.html", {
-        "request": request,
-        "mapbox_token": settings.mapbox_public_token,
-        "search_address": search_address,
-        "debug_mode": (debug == 1) and is_admin,
-        "is_admin": is_admin,
-    })
+def map_page(request: Request, debug: int = 0):
+    return _render_map(request, debug=debug)

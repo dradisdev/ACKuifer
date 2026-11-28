@@ -4,6 +4,8 @@ Proves:
   1. GET /privacy renders, with every section, the contact address and the last-updated date
   2. every public page template links to the privacy page (admin pages don't)
   3. the digest, confirmation and reconfirmation emails link to BASE_URL + the privacy path
+  4. a map search keeps the typed address out of every URL and every log line
+     (found, not found, and geocoder failure; the geocoder is faked)
 Run: python3 tests/test_privacy_offline.py
 """
 import os
@@ -42,12 +44,17 @@ def check(name, ok, detail=""):
 resp = TestClient(app).get(PRIVACY_PATH)
 check("GET /privacy returns 200", resp.status_code == 200, resp.status_code)
 page = resp.text
-for heading in ("What we collect", "What we use it for", "Who handles it", "Cookies",
-                "Unsubscribing", "Questions"):
+flat = " ".join(page.split())  # the template wraps sentences across lines
+for heading in ("What you share with us", "About the data on ACKuifer", "How we use it",
+                "The services that help us run ACKuifer", "Cookies",
+                "To stop receiving emails from ACKuifer", "Questions"):
     check(f"privacy page has section '{heading}'", f"<h3>{heading}</h3>" in page)
 check("privacy page says neighborhoods, not streets",
-      "neighborhoods you chose" in page and "street names" not in page)
+      "neighborhoods" in page and "street names" not in page)
 check("privacy page names Plausible and feedback", "Plausible" in page and "feedback" in page)
+check("privacy page names both data sources",
+      "Town of Nantucket Board of Health" in flat and "(MassDEP)" in flat)
+check("privacy page names OpenStreetMap", "OpenStreetMap" in page)
 check("privacy page shows the contact address", f'mailto:{CONTACT_EMAIL}' in page)
 check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 
@@ -79,6 +86,82 @@ user = types.SimpleNamespace(id="00000000-0000-0000-0000-000000000001", email="a
 ok = email.send_confirmation_email(user, db=None)
 check("confirmation email sent (fake)", ok and len(sent) == 1)
 check("confirmation email links to privacy", bool(sent) and email_link in sent[0]["html"])
+
+
+# 4. Map search: the typed address stays out of URLs and logs
+import httpx  # noqa: E402
+
+ADDRESS = "17 Zzyzx Lane"  # distinctive, so any leak is easy to spot
+
+
+class _Capture(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(self.format(record))
+
+
+def _search(fake_geocoder):
+    """POST a search with a fake geocoder; return (response, log lines)."""
+    map_router._nominatim_search = fake_geocoder
+    cap = _Capture()
+    cap.setFormatter(logging.Formatter("%(name)s %(message)s"))
+    root = logging.getLogger()
+    old_level = root.level
+    logging.disable(logging.NOTSET)
+    root.addHandler(cap)
+    root.setLevel(logging.DEBUG)
+    try:
+        resp = TestClient(app).post("/search", data={"address": ADDRESS}, follow_redirects=False)
+    finally:
+        root.removeHandler(cap)
+        root.setLevel(old_level)
+        logging.disable(logging.CRITICAL)
+    return resp, cap.lines
+
+
+def _found(address):
+    return [{"lat": "41.249012", "lon": "-70.041234"}]
+
+
+def _not_found(address):
+    return []
+
+
+def _fails(address):
+    # Real httpx errors carry the request URL, which holds the address.
+    req = httpx.Request("GET", "https://nominatim.openstreetmap.org/search",
+                        params={"q": address})
+    raise httpx.HTTPStatusError(f"503 for url {req.url}", request=req,
+                                response=httpx.Response(503, request=req))
+
+
+for label, fake in (("found", _found), ("not found", _not_found), ("geocoder fails", _fails)):
+    resp, lines = _search(fake)
+    check(f"search ({label}): map shown directly, no redirect",
+          resp.status_code == 200 and "location" not in resp.headers, resp.status_code)
+    check(f"search ({label}): no address or coordinates in the URL", resp.url.path == "/search"
+          and not resp.url.query, str(resp.url))
+    leaked = [l for l in lines if "Zzyzx" in l or "41.249" in l]
+    check(f"search ({label}): address not in any log line", not leaked, leaked)
+    check(f"search ({label}): address kept in the search box",
+          f'value="{ADDRESS}, Nantucket, MA"' in resp.text)
+
+resp, _ = _search(_found)
+check("search (found): map centres on the result from the page, not the URL",
+      '"lat": 41.249012' in resp.text and '"lng": -70.041234' in resp.text
+      and "URLSearchParams" not in resp.text)
+resp, _ = _search(_not_found)
+check("search (not found): error message shown", "No results found for" in resp.text)
+resp, _ = _search(_fails)
+check("search (geocoder fails): error message shown", "temporarily unavailable" in resp.text)
+resp = TestClient(app).get("/search", follow_redirects=False)
+check("GET /search (reload or bookmark) goes to the plain map",
+      resp.status_code == 303 and resp.headers.get("location") == "/map", resp.status_code)
+resp = TestClient(app).get("/map")
+check("plain /map has no search", resp.status_code == 200 and "const _search = null;" in resp.text)
 
 print(f"\n{len(failures)} failed" if failures else "\nAll privacy checks passed")
 sys.exit(1 if failures else 0)

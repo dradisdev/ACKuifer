@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ACKuifer — Privacy</title>
+  <title>ACKuifer — Your privacy</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -51,61 +51,82 @@
   </div>
 
   <div class="container">
-    <h2>Privacy</h2>
+    <h2>Your privacy</h2>
     <p class="intro">
-      ACKuifer collects as little as it can. This page says what that is and what happens to it.
+      ACKuifer is a community resource for Nantucket, and we take your trust seriously. We respect
+      our users' privacy and use the information you share with us only for the purpose you shared it.
+      We do not sell, rent, share or otherwise disclose any information provided by our visitors,
+      unless required by law, or to the services listed below that run the site. Here's a plain
+      description of what we keep and how we use it.
     </p>
 
     <div class="section">
-      <h3>What we collect</h3>
-      <ul>
-        <li>Your email address.</li>
-        <li>The neighborhoods you chose for alerts.</li>
-        <li>When you signed up, confirmed, and last used your subscription.</li>
-        <li>If you send feedback: your message, the page you sent it from, and your email address if you choose to give it.</li>
-      </ul>
-      <p>We don't ask for your name, house number or phone number.</p>
-    </div>
-
-    <div class="section">
-      <h3>What we use it for</h3>
+      <h3>What you share with us</h3>
       <p>
-        Only to send the alerts you asked for and messages about your subscription,
-        and to read feedback you send. We never sell or share your information, and there are no ads.
+        When you sign up for email alerts, ACKuifer stores your email address, the neighborhoods
+        you choose, and dates such as when you signed up. If you send us feedback, we keep your
+        message, the page you sent it from, and your email address if you give one.
+      </p>
+      <p>
+        Addresses you type into the map search are sent to OpenStreetMap's address finder to find
+        that spot on the map. ACKuifer does not store or retain this information.
       </p>
     </div>
 
     <div class="section">
-      <h3>Who handles it</h3>
-      <ul>
-        <li><strong>Railway</strong> hosts the site and its database.</li>
-        <li><strong>Resend</strong> delivers our emails.</li>
-        <li><strong>Mapbox</strong> provides the map images.</li>
-        <li><strong>Plausible</strong> counts visits to the site without cookies and without collecting personal data.</li>
-      </ul>
+      <h3>About the data on ACKuifer</h3>
+      <p>
+        The test results on ACKuifer come from public records published by the Town of Nantucket
+        Board of Health and the Massachusetts Department of Environmental Protection (MassDEP).
+        We show each result on the map at its property's location, labeled by street name, and we
+        report results as they appear in those records. ACKuifer does not conduct any testing.
+        We exist entirely to make it easier for people on Nantucket to access and make sense of
+        public data.
+      </p>
+      <p>
+        If you believe a result is shown incorrectly, or you have a concern about how information
+        related to your property appears, please contact us at <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>. We read every message and
+        will correct any errors we find.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>How we use it</h3>
+      <p>
+        Only to send you the alerts you asked for, and the occasional message about your
+        subscription. There are no ads, and we never use your information for marketing.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>The services that help us run ACKuifer</h3>
+      <p>
+        A few trusted services keep the site running. Railway hosts the site and its database,
+        Resend delivers our emails, Mapbox provides the map images your browser loads, and
+        OpenStreetMap finds addresses typed into the map search. To understand how the site is
+        used, we count visits with Plausible, which doesn't use cookies or collect personal
+        information.
+      </p>
     </div>
 
     <div class="section">
       <h3>Cookies</h3>
-      <p>The public site sets no cookies.</p>
+      <p>The public site doesn't use cookies.</p>
     </div>
 
     <div class="section">
-      <h3>Unsubscribing</h3>
+      <h3>To stop receiving emails from ACKuifer</h3>
       <p>
-        Every email has an unsubscribe link, and you can change your neighborhoods
-        with the "Manage subscriptions" link.
-      </p>
-      <p>
-        When you unsubscribe, we keep your address marked as unsubscribed so we never email
-        you again by mistake. To have it deleted completely, write to
-        <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
+        Every email we send includes an Unsubscribe link, and you can change your neighborhoods
+        anytime from Manage subscriptions. When you unsubscribe, we keep your email address marked
+        as unsubscribed, so we never contact you again by mistake. If you'd like it removed
+        entirely, just write to us and we'll delete it.
       </p>
     </div>
 
     <div class="section">
       <h3>Questions</h3>
-      <p>Write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+      <p>Contact us at <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
     </div>
 
     <p class="updated">Last updated {{ last_updated }}.</p>

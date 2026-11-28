@@ -205,11 +205,12 @@ const SOURCE_LABELS = {
 };
 const MCL = 20.0;
 let allResults = [];
-const _urlParams = new URLSearchParams(window.location.search);
-const _searchLat = parseFloat(_urlParams.get('lat')) || null;
-const _searchLng = parseFloat(_urlParams.get('lng')) || null;
-const _searchNeighborhood = _urlParams.get('neighborhood') || null;
-const _searchError = _urlParams.get('search_error') || null;
+// F-3: the search result comes in the page itself, never in the URL.
+const _search = {{ search | default(none) | tojson }};
+const _searchLat = _search ? _search.lat : null;
+const _searchLng = _search ? _search.lng : null;
+const _searchNeighborhood = (_search && _search.neighborhood) || null;
+const _searchError = {{ search_error | default("") | tojson }} || null;
 if (_searchError) {
   const errDiv = document.createElement('div');
   errDiv.style.cssText = 'background:#fff3cd;color:#856404;border:1px solid #ffc107;padding:0.75rem 1rem;margin:0.5rem 1rem;border-radius:6px;font-size:0.9rem;';
