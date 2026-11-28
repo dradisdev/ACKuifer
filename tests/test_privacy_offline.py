@@ -6,10 +6,14 @@ Proves:
   3. the digest, confirmation and reconfirmation emails link to BASE_URL + the privacy path
   4. a map search keeps the typed address out of every URL and every log line
      (found, not found, and geocoder failure; the geocoder is faked)
+  5. shared links carry only the neighborhood: /map?neighborhood=X shows that
+     neighborhood, unknown names show the plain map
 Run: python3 tests/test_privacy_offline.py
 """
+import json
 import os
 import sys
+import urllib.parse
 import types
 from pathlib import Path
 
@@ -153,8 +157,10 @@ resp, _ = _search(_found)
 check("search (found): map centres on the result from the page, not the URL",
       '"lat": 41.249012' in resp.text and '"lng": -70.041234' in resp.text
       and "URLSearchParams" not in resp.text)
-check("search (found): page turns itself into a plain /map history entry",
-      "history.replaceState(" in resp.text and "'/map'" in resp.text)
+hood = map_router.lookup_neighborhood(41.249012, -70.041234)
+share = "/map?" + urllib.parse.urlencode({"neighborhood": hood})
+check("search (found): page turns itself into a /map?neighborhood= history entry",
+      "history.replaceState(" in resp.text and f'"{share}"' in resp.text, share)
 check("search (found): neighborhood available for A-1's Map Search event",
       '"neighborhood": ' in resp.text and "const _searchFresh = _search !== null;" in resp.text)
 resp, _ = _search(_not_found)
@@ -166,6 +172,26 @@ check("GET /search (reload or bookmark) goes to the plain map",
       resp.status_code == 303 and resp.headers.get("location") == "/map", resp.status_code)
 resp = TestClient(app).get("/map")
 check("plain /map has no search", resp.status_code == 200 and "let _search = null;" in resp.text)
+
+# Shared neighborhood links (option 1): only the neighborhood is ever in the URL
+from app.geo.neighborhood import get_all_neighborhoods, neighborhood_view  # noqa: E402
+
+names = get_all_neighborhoods()
+missing = [n for n in names if not neighborhood_view(n)]
+check("every sign-up neighborhood has a map view", not missing, missing)
+outlined = [n for n in names if "bounds" in neighborhood_view(n)]
+check("outline neighborhoods fit their outline", len(outlined) >= 1, outlined)
+for n in (names[0], outlined[0] if outlined else names[0]):
+    resp = TestClient(app).get("/map", params={"neighborhood": n})
+    check(f"/map?neighborhood={n}: page gets that neighborhood's view",
+          resp.status_code == 200 and f'"name": {json.dumps(n)}' in resp.text
+          and "let _search = null;" in resp.text)
+resp = TestClient(app).get("/map", params={"neighborhood": "<script>Nowhere"})
+check("/map?neighborhood=<unknown>: plain map, name not echoed",
+      resp.status_code == 200 and "const _hoodView = null;" in resp.text
+      and "Nowhere" not in resp.text)
+check("fallback neighborhood gives plain /map (no geometry)",
+      map_router._map_url("Nantucket (Island-wide)") == "/map")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll privacy checks passed")
 sys.exit(1 if failures else 0)

@@ -183,6 +183,11 @@ CONTACT_EMAIL: str = "hello@ackuifer.org"
 # Shown on the privacy page; change it whenever the page text changes.
 PRIVACY_LAST_UPDATED: str = "November 28, 2026"
 
+# F-3: /map?neighborhood=X zoom for neighborhoods stored as a single point
+# (outline neighborhoods fit their outline instead). Matches the map's
+# "searched spot with no nearby results" zoom.
+NEIGHBORHOOD_VIEW_ZOOM: int = 13
+
 # Days within which same-street results are treated as retests in digest
 RETEST_WINDOW_DAYS: int = 60
 

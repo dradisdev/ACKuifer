@@ -2,14 +2,15 @@
 
 import logging
 import time
+import urllib.parse
 
 import httpx
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config import PRIVACY_PATH, settings
-from app.geo.neighborhood import lookup_neighborhood
+from app.config import NEIGHBORHOOD_VIEW_ZOOM, PRIVACY_PATH, settings
+from app.geo.neighborhood import lookup_neighborhood, neighborhood_view
 from app.geo.street_names import apply_search_corrections
 from app.routers.admin import _is_authenticated
 
@@ -61,15 +62,27 @@ def index(request: Request):
     return templates.TemplateResponse("index.html", {"request": request})
 
 
+def _map_url(neighborhood: str = "") -> str:
+    """The shareable URL for a map view: the neighborhood only, never an address."""
+    if neighborhood and neighborhood_view(neighborhood):
+        return "/map?" + urllib.parse.urlencode({"neighborhood": neighborhood})
+    return "/map"
+
+
 def _render_map(request: Request, search_address: str = "", search=None,
-                search_error: str = "", debug: int = 0):
+                search_error: str = "", neighborhood: str = "", debug: int = 0):
     is_admin = _is_authenticated(request)
+    if search:
+        neighborhood = search["neighborhood"]
     return templates.TemplateResponse("map.html", {
         "request": request,
         "mapbox_token": settings.mapbox_public_token,
         "search_address": search_address,
         "search": search,
         "search_error": search_error,
+        "hood_view": neighborhood_view(neighborhood) if neighborhood else None,
+        "hood_zoom": NEIGHBORHOOD_VIEW_ZOOM,
+        "map_url": _map_url(neighborhood),
         "debug_mode": (debug == 1) and is_admin,
         "is_admin": is_admin,
     })
@@ -117,10 +130,11 @@ def search(request: Request, address: str = Form(...)):
 
 @router.get("/search")
 def search_get():
-    """A reloaded or bookmarked search page has no address: go to the plain map."""
+    """A bookmarked /search has no address: go to the plain map."""
     return RedirectResponse(url="/map", status_code=303)
 
 
 @router.get("/map", response_class=HTMLResponse)
-def map_page(request: Request, debug: int = 0):
-    return _render_map(request, debug=debug)
+def map_page(request: Request, neighborhood: str = "", debug: int = 0):
+    # F-3: a shared link carries only the neighborhood; unknown names show the plain map.
+    return _render_map(request, neighborhood=neighborhood, debug=debug)

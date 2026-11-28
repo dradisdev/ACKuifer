@@ -67,6 +67,26 @@ def get_all_neighborhoods() -> list[str]:
     )
 
 
+def neighborhood_view(name: str):
+    """Where /map?neighborhood=<name> should look (F-3), or None for an unknown name.
+
+    Returns {"name", "bounds": [[west, south], [east, north]]} for a neighborhood with
+    an outline, else {"name", "center": [lng, lat]} for one stored as a point.
+    """
+    _load()
+    polys = [g for n, g in _neighborhood_polygons if n == name]
+    if polys:
+        west = min(g.bounds[0] for g in polys)
+        south = min(g.bounds[1] for g in polys)
+        east = max(g.bounds[2] for g in polys)
+        north = max(g.bounds[3] for g in polys)
+        return {"name": name, "bounds": [[west, south], [east, north]]}
+    for n, pt in _neighborhood_points:
+        if n == name:
+            return {"name": name, "center": [pt.x, pt.y]}
+    return None
+
+
 def lookup_neighborhood(lat: float, lng: float, max_distance_deg: float = 0.05) -> str:
     """Return the neighborhood name for a coordinate.
 
