@@ -153,6 +153,10 @@ resp, _ = _search(_found)
 check("search (found): map centres on the result from the page, not the URL",
       '"lat": 41.249012' in resp.text and '"lng": -70.041234' in resp.text
       and "URLSearchParams" not in resp.text)
+check("search (found): page turns itself into a plain /map history entry",
+      "history.replaceState(" in resp.text and "'/map'" in resp.text)
+check("search (found): neighborhood available for A-1's Map Search event",
+      '"neighborhood": ' in resp.text and "const _searchFresh = _search !== null;" in resp.text)
 resp, _ = _search(_not_found)
 check("search (not found): error message shown", "No results found for" in resp.text)
 resp, _ = _search(_fails)
@@ -161,7 +165,7 @@ resp = TestClient(app).get("/search", follow_redirects=False)
 check("GET /search (reload or bookmark) goes to the plain map",
       resp.status_code == 303 and resp.headers.get("location") == "/map", resp.status_code)
 resp = TestClient(app).get("/map")
-check("plain /map has no search", resp.status_code == 200 and "const _search = null;" in resp.text)
+check("plain /map has no search", resp.status_code == 200 and "let _search = null;" in resp.text)
 
 print(f"\n{len(failures)} failed" if failures else "\nAll privacy checks passed")
 sys.exit(1 if failures else 0)

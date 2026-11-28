@@ -206,7 +206,25 @@ const SOURCE_LABELS = {
 const MCL = 20.0;
 let allResults = [];
 // F-3: the search result comes in the page itself, never in the URL.
-const _search = {{ search | default(none) | tojson }};
+// A search response (POST /search) is turned into a plain /map history entry, so
+// reload and Back don't ask to resend the form. The searched spot and typed address
+// are kept in this tab's history entry (history.state), which the browser never
+// sends to the server, so reload/Back/Forward restore the same search.
+let _search = {{ search | default(none) | tojson }};
+// True only on the page a search just produced (not on a reload or Back restore):
+// the place for A-1's "Map Search" event, with _searchNeighborhood as its property.
+const _searchFresh = _search !== null;
+if (window.location.pathname === '/search') {
+  try {
+    history.replaceState(
+      _search ? { search: _search, address: {{ search_address | default("") | tojson }} } : null,
+      '', '/map');
+  } catch (e) { /* history unavailable: page still works, reload just re-asks */ }
+} else if (!_search && history.state && history.state.search) {
+  _search = history.state.search;
+  const box = document.querySelector('input[name="address"]');
+  if (box && history.state.address) box.value = history.state.address;
+}
 const _searchLat = _search ? _search.lat : null;
 const _searchLng = _search ? _search.lng : null;
 const _searchNeighborhood = (_search && _search.neighborhood) || null;
