@@ -51,3 +51,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on staging and production; production laserfiche-cron switches keys at the Dec 4 promotion, then the old email key is deleted
 - 2026-11-24 — F-3: paused — privacy page plan and draft text proposed; waiting on text approval and three decisions (retention wording, contact address, feedback/analytics lines)
   Resume: see "Resume here" under F-3 in FINISH_PLAN.md
+- 2026-11-28 — F-3: privacy page with the approved text, linked from every public page and every email footer; map search now keeps typed addresses out of URLs and logs (links carry only the neighborhood), and reload/Back work in Safari
+  Verified on staging; awaiting promotion to main (operator holding)
