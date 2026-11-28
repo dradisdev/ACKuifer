@@ -6,6 +6,8 @@ Proves:
   3. the digest, confirmation and reconfirmation emails link to BASE_URL + the privacy path
   4. a map search keeps the typed address out of every URL and every log line
      (found, not found, and geocoder failure; the geocoder is faked)
+     The search answer is a handoff page that replaces itself with GET /map, so no
+     form post stays in the history (Safari re-sent it on reload).
   5. shared links carry only the neighborhood: /map?neighborhood=X shows that
      neighborhood, unknown names show the plain map
 Run: python3 tests/test_privacy_offline.py
@@ -63,7 +65,9 @@ check("privacy page shows the contact address", f'mailto:{CONTACT_EMAIL}' in pag
 check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 
 # 2. Every public page links to it. New templates count as public unless listed here.
-NOT_PUBLIC = {"admin.html", "admin_login.html", "index-old.html", "privacy.html"}
+# search_handoff.html is never seen: it replaces itself with the map at once.
+NOT_PUBLIC = {"admin.html", "admin_login.html", "index-old.html", "privacy.html",
+              "search_handoff.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
 check("found the 8 public templates", len(public) == 8, public)
 link = f'href="{PRIVACY_PATH}"'
@@ -142,31 +146,41 @@ def _fails(address):
                                 response=httpx.Response(503, request=req))
 
 
-for label, fake in (("found", _found), ("not found", _not_found), ("geocoder fails", _fails)):
+hood = map_router.lookup_neighborhood(41.249012, -70.041234)
+share = "/map?" + urllib.parse.urlencode({"neighborhood": hood})
+for label, fake, target in (("found", _found, share), ("not found", _not_found, "/map"),
+                            ("geocoder fails", _fails, "/map")):
     resp, lines = _search(fake)
-    check(f"search ({label}): map shown directly, no redirect",
+    check(f"search ({label}): handoff page, no redirect carrying the search",
           resp.status_code == 200 and "location" not in resp.headers, resp.status_code)
     check(f"search ({label}): no address or coordinates in the URL", resp.url.path == "/search"
           and not resp.url.query, str(resp.url))
     leaked = [l for l in lines if "Zzyzx" in l or "41.249" in l]
     check(f"search ({label}): address not in any log line", not leaked, leaked)
-    check(f"search ({label}): address kept in the search box",
-          f'value="{ADDRESS}, Nantucket, MA"' in resp.text)
+    check(f"search ({label}): handoff keeps the typed address for the search box",
+          f'"address": "{ADDRESS}, Nantucket, MA"' in resp.text)
+    check(f"search ({label}): page replaces itself with GET {target} (no form post left in history)",
+          f'location.replace("{target}")' in resp.text and "sessionStorage.setItem(" in resp.text
+          and "Zzyzx" not in target, target)
+    check(f"search ({label}): handoff page is never cached",
+          resp.headers.get("cache-control") == "no-store", resp.headers.get("cache-control"))
 
 resp, _ = _search(_found)
-check("search (found): map centres on the result from the page, not the URL",
+check("search (found): handoff carries the spot and neighborhood",
       '"lat": 41.249012' in resp.text and '"lng": -70.041234' in resp.text
-      and "URLSearchParams" not in resp.text)
-hood = map_router.lookup_neighborhood(41.249012, -70.041234)
-share = "/map?" + urllib.parse.urlencode({"neighborhood": hood})
-check("search (found): page turns itself into a /map?neighborhood= history entry",
-      "history.replaceState(" in resp.text and f'"{share}"' in resp.text, share)
-check("search (found): neighborhood available for A-1's Map Search event",
-      '"neighborhood": ' in resp.text and "const _searchFresh = _search !== null;" in resp.text)
+      and f'"neighborhood": {json.dumps(hood)}' in resp.text)
 resp, _ = _search(_not_found)
-check("search (not found): error message shown", "No results found for" in resp.text)
+check("search (not found): error message handed to the map", "No results found for" in resp.text)
 resp, _ = _search(_fails)
-check("search (geocoder fails): error message shown", "temporarily unavailable" in resp.text)
+check("search (geocoder fails): error message handed to the map", "temporarily unavailable" in resp.text)
+page_map = TestClient(app).get("/map").text
+check("map page reads the handoff and marks fresh searches for A-1's Map Search event",
+      "sessionStorage.removeItem(key)" in page_map and "_searchFresh = _search !== null;" in page_map)
+resp = TestClient(app).post("/map?" + urllib.parse.urlencode({"neighborhood": hood}),
+                            data={"address": ADDRESS}, follow_redirects=False)
+check("POST /map (a browser re-sending a form) goes to the map, not a 405",
+      resp.status_code == 303 and resp.headers.get("location") == share
+      and "Zzyzx" not in resp.headers.get("location", ""), (resp.status_code, resp.headers.get("location")))
 resp = TestClient(app).get("/search", follow_redirects=False)
 check("GET /search (reload or bookmark) goes to the plain map",
       resp.status_code == 303 and resp.headers.get("location") == "/map", resp.status_code)

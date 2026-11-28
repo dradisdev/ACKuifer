@@ -187,6 +187,11 @@ PRIVACY_LAST_UPDATED: str = "November 28, 2026"
 # (outline neighborhoods fit their outline instead). Matches the map's
 # "searched spot with no nearby results" zoom.
 NEIGHBORHOOD_VIEW_ZOOM: int = 13
+# F-3: sessionStorage key that carries a map search from POST /search to the map
+# page (this tab only; read and removed on the next map load). A handoff older
+# than SEARCH_HANDOFF_MAX_AGE_MS is ignored.
+SEARCH_HANDOFF_KEY: str = "ackuifer_search_handoff"
+SEARCH_HANDOFF_MAX_AGE_MS: int = 30000
 
 # Days within which same-street results are treated as retests in digest
 RETEST_WINDOW_DAYS: int = 60

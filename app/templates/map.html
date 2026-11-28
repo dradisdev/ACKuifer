@@ -113,7 +113,6 @@
           type="text"
           name="address"
           placeholder="Enter address..."
-          value="{{ search_address }}"
           style="padding:0.3rem 0.5rem;border:1px solid #cbd5e0;border-radius:4px;font-size:0.85rem;width:200px;"
         >
         <button type="submit"
@@ -205,26 +204,40 @@ const SOURCE_LABELS = {
 };
 const MCL = 20.0;
 let allResults = [];
-// F-3: the search result comes in the page itself, never in the URL.
-// A search response (POST /search) is turned into a /map?neighborhood=<name> history
-// entry (the neighborhood only, never the address), so reload and Back don't ask to
-// resend the form, and a copied link opens that neighborhood. The searched spot and typed address
-// are kept in this tab's history entry (history.state), which the browser never
-// sends to the server, so reload/Back/Forward restore the same search.
-let _search = {{ search | default(none) | tojson }};
+// F-3 privacy: a search never goes into a URL. POST /search answers with a tiny
+// page that hands the result over in this tab's sessionStorage (never sent to the
+// server) and replaces itself with GET /map?neighborhood=<name>. So no history
+// entry is a form post, and reload/Back/Forward never re-send the form (Safari
+// re-posted even after history.replaceState). The spot and typed address then
+// live in this entry's history.state, so reload/Back/Forward restore the search.
+let _search = null;
+let _searchError = null;
+let _searchAddress = '';
 // True only on the page a search just produced (not on a reload or Back restore):
 // the place for A-1's "Map Search" event, with _searchNeighborhood as its property.
-const _searchFresh = _search !== null;
-if (window.location.pathname === '/search') {
+let _searchFresh = false;
+let _handoff = null;
+try {
+  const key = {{ search_handoff_key | default("") | tojson }};
+  _handoff = JSON.parse(sessionStorage.getItem(key) || 'null');
+  sessionStorage.removeItem(key);
+  if (_handoff && !(Date.now() - _handoff.t <= {{ search_handoff_max_age_ms | default(0) }})) _handoff = null;
+} catch (e) { _handoff = null; }
+if (_handoff) {
+  _search = _handoff.search || null;
+  _searchError = _handoff.error || null;
+  _searchAddress = _handoff.address || '';
+  _searchFresh = _search !== null;
   try {
-    history.replaceState(
-      _search ? { search: _search, address: {{ search_address | default("") | tojson }} } : null,
-      '', {{ map_url | default('/map') | tojson }});
-  } catch (e) { /* history unavailable: page still works, reload just re-asks */ }
-} else if (!_search && history.state && history.state.search) {
+    history.replaceState(_search ? { search: _search, address: _searchAddress } : null, '', location.href);
+  } catch (e) { /* history unavailable: a reload shows the neighborhood view */ }
+} else if (history.state && history.state.search) {
   _search = history.state.search;
+  _searchAddress = history.state.address || '';
+}
+if (_searchAddress) {
   const box = document.querySelector('input[name="address"]');
-  if (box && history.state.address) box.value = history.state.address;
+  if (box) box.value = _searchAddress;
 }
 const _searchLat = _search ? _search.lat : null;
 const _searchLng = _search ? _search.lng : null;
@@ -233,7 +246,6 @@ const _searchNeighborhood = (_search && _search.neighborhood) || null;
 // searched neighborhood; the server sends null for an unknown name.
 const _hoodView = {{ hood_view | default(none) | tojson }};
 const _alertNeighborhood = _searchNeighborhood || (_hoodView && _hoodView.name) || null;
-const _searchError = {{ search_error | default("") | tojson }} || null;
 if (_searchError) {
   const errDiv = document.createElement('div');
   errDiv.style.cssText = 'background:#fff3cd;color:#856404;border:1px solid #ffc107;padding:0.75rem 1rem;margin:0.5rem 1rem;border-radius:6px;font-size:0.9rem;';
