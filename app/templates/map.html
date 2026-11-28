@@ -205,11 +205,35 @@ const SOURCE_LABELS = {
 };
 const MCL = 20.0;
 let allResults = [];
-const _urlParams = new URLSearchParams(window.location.search);
-const _searchLat = parseFloat(_urlParams.get('lat')) || null;
-const _searchLng = parseFloat(_urlParams.get('lng')) || null;
-const _searchNeighborhood = _urlParams.get('neighborhood') || null;
-const _searchError = _urlParams.get('search_error') || null;
+// F-3: the search result comes in the page itself, never in the URL.
+// A search response (POST /search) is turned into a /map?neighborhood=<name> history
+// entry (the neighborhood only, never the address), so reload and Back don't ask to
+// resend the form, and a copied link opens that neighborhood. The searched spot and typed address
+// are kept in this tab's history entry (history.state), which the browser never
+// sends to the server, so reload/Back/Forward restore the same search.
+let _search = {{ search | default(none) | tojson }};
+// True only on the page a search just produced (not on a reload or Back restore):
+// the place for A-1's "Map Search" event, with _searchNeighborhood as its property.
+const _searchFresh = _search !== null;
+if (window.location.pathname === '/search') {
+  try {
+    history.replaceState(
+      _search ? { search: _search, address: {{ search_address | default("") | tojson }} } : null,
+      '', {{ map_url | default('/map') | tojson }});
+  } catch (e) { /* history unavailable: page still works, reload just re-asks */ }
+} else if (!_search && history.state && history.state.search) {
+  _search = history.state.search;
+  const box = document.querySelector('input[name="address"]');
+  if (box && history.state.address) box.value = history.state.address;
+}
+const _searchLat = _search ? _search.lat : null;
+const _searchLng = _search ? _search.lng : null;
+const _searchNeighborhood = (_search && _search.neighborhood) || null;
+// F-3: neighborhood view from /map?neighborhood=<name> (a shared link), or the
+// searched neighborhood; the server sends null for an unknown name.
+const _hoodView = {{ hood_view | default(none) | tojson }};
+const _alertNeighborhood = _searchNeighborhood || (_hoodView && _hoodView.name) || null;
+const _searchError = {{ search_error | default("") | tojson }} || null;
 if (_searchError) {
   const errDiv = document.createElement('div');
   errDiv.style.cssText = 'background:#fff3cd;color:#856404;border:1px solid #ffc107;padding:0.75rem 1rem;margin:0.5rem 1rem;border-radius:6px;font-size:0.9rem;';
@@ -449,13 +473,21 @@ map.on('load', () => {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     }
   });
+  // A shared neighborhood link (no search in this tab): show that neighborhood.
+  if (_searchLat === null && _hoodView) {
+    if (_hoodView.bounds) {
+      map.fitBounds(_hoodView.bounds, { padding: 40, maxZoom: 15, speed: 1.2 });
+    } else {
+      map.flyTo({ center: _hoodView.center, zoom: {{ hood_zoom | default(13) }}, speed: 1.2 });
+    }
+  }
   loadData();
 });
-// Update "Get alerts" link to carry neighborhood into signup when a search is active
-if (_searchNeighborhood) {
+// Update "Get alerts" link to carry the neighborhood into signup (search or shared link)
+if (_alertNeighborhood) {
   const alertLink = document.getElementById('get-alerts-link');
   if (alertLink) {
-    alertLink.href = `/signup?neighborhood=${encodeURIComponent(_searchNeighborhood)}`;
+    alertLink.href = `/signup?neighborhood=${encodeURIComponent(_alertNeighborhood)}`;
   }
 }
 </script>
