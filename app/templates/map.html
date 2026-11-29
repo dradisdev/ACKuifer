@@ -441,20 +441,6 @@ function renderMarkers() {
   } else {
     tableSection.style.display = 'none';
   }
-  // Delegated click listener for table rows (tbody.innerHTML='' clears old listeners)
-  tbody.addEventListener('click', function(e) {
-    const row = e.target.closest('tr[data-id]');
-    if (!row) return;
-    const marker = markerMap.get(row.dataset.id);
-    if (!marker) return;
-    const lngLat = marker.getLngLat();
-    map.flyTo({ center: [lngLat.lng, lngLat.lat], zoom: 15, speed: 1.5 });
-    map.scrollZoom.enable();
-    map.once('moveend', () => {
-      markers.forEach(m => { if (m.getPopup().isOpen()) m.getPopup().remove(); });
-      marker.togglePopup();
-    });
-  });
 }
 // Fetch data and render
 async function loadData() {
@@ -488,6 +474,22 @@ async function loadData() {
     console.error('Failed to load results:', e);
   }
 }
+// Table row clicks show the result on the map. Registered once: the tbody element
+// stays when renderMarkers() replaces its rows, so adding this there stacked a
+// new copy on every filter change (F-5).
+document.querySelector('#results-table tbody').addEventListener('click', function(e) {
+  const row = e.target.closest('tr[data-id]');
+  if (!row) return;
+  const marker = markerMap.get(row.dataset.id);
+  if (!marker) return;
+  const lngLat = marker.getLngLat();
+  map.flyTo({ center: [lngLat.lng, lngLat.lat], zoom: 15, speed: 1.5 });
+  map.scrollZoom.enable();
+  map.once('moveend', () => {
+    markers.forEach(m => { if (m.getPopup().isOpen()) m.getPopup().remove(); });
+    marker.togglePopup();
+  });
+});
 // Event listeners for controls
 document.getElementById('toggle-lf').addEventListener('change', renderMarkers);
 document.getElementById('toggle-sd').addEventListener('change', renderMarkers);
