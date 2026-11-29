@@ -66,7 +66,7 @@ check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 
 # 2. Every public page links to it. New templates count as public unless listed here.
 # search_handoff.html is never seen: it replaces itself with the map at once.
-NOT_PUBLIC = {"admin.html", "admin_login.html", "index-old.html", "privacy.html",
+NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "privacy.html",
               "search_handoff.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
 check("found the 8 public templates", len(public) == 8, public)
@@ -75,7 +75,7 @@ for env_name, templates in (("map", map_router.templates), ("signup", signup_rou
     for name in public:
         html = templates.get_template(name).render(request=None)
         check(f"{name} links to privacy ({env_name} router)", link in html)
-for name in ("admin.html", "admin_login.html"):
+for name in ("admin.html", "admin_login.html", "admin_held_confirm.html"):
     html = (ROOT / "app/templates" / name).read_text()
     check(f"{name} has no privacy link (admin)", "privacy_path" not in html)
 

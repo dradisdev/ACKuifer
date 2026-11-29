@@ -206,13 +206,15 @@
       {% if held_message == 'published' %}<p><span class="status-green">Published</span> It goes out in digests after the next crawl that finds new reports.</p>
       {% elif held_message == 'dismissed' %}<p><span class="status-gray">Dismissed</span></p>
       {% elif held_message == 'invalid' %}<p><span class="status-red">Not saved</span> The total must be ND or a number.</p>
+      {% elif held_message == 'future-date' %}<p><span class="status-red">Not saved</span> The sample date is after today.</p>
+      {% elif held_message == 'unconfirmed' %}<p><span class="status-red">Not saved</span> Review the values, then press Publish on the review page.</p>
       {% elif held_message == 'not-held' %}<p><span class="status-red">Not saved</span> That report is no longer waiting, or already has a result.</p>
       {% endif %}
       <p style="font-size:0.85rem;color:#718096;margin-bottom:0.8rem;">
         These reports are not public. Open each PDF and type the <strong>PFAS6 total the lab certified</strong> for the well sample
         (not a field blank or quality-control sample): a number, or ND. Never add up compounds yourself.
         Tick <strong>Trace</strong> if the total is ND but the lab lists amounts below the reporting limit.
-        <strong>Dismiss</strong> if there is nothing to publish.
+        <strong>Review</strong> shows exactly what will be published before anything is saved. <strong>Dismiss</strong> if there is nothing to publish.
       </p>
       {% if held_reports %}
       <table>
@@ -224,13 +226,13 @@
           <td>{{ h.reason }}</td>
           <td>{{ h.map_number or '?' }} / {{ h.parcel_number or '?' }}</td>
           <td>
-            <form method="post" action="/admin/held/publish" class="form-inline" onsubmit="return confirm('Publish report {{ h.doc_id }} with total ' + this.total.value + '?');">
+            <form method="post" action="/admin/held/review" class="form-inline">
               <input type="hidden" name="doc_id" value="{{ h.doc_id }}">
               <input type="text" name="total" placeholder="ppt or ND" style="width:90px;" required>
               <input type="date" name="sample_date" value="{{ h.sample_date or '' }}">
               <input type="text" name="street_name" value="{{ h.street_name or '' }}" placeholder="Street" style="width:150px;">
               <label style="white-space:nowrap;"><input type="checkbox" name="trace" value="true"> Trace</label>
-              <button type="submit" class="btn btn-primary btn-sm">Publish</button>
+              <button type="submit" class="btn btn-primary btn-sm">Review</button>
             </form>
           </td>
           <td>

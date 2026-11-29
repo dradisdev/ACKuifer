@@ -234,12 +234,32 @@ with Session() as db:
     check("publishing needs an admin login",
           r.headers["location"] == "/admin/login" and db.query(PfasResult).count() == 0)
 
+r = client.post("/admin/held/review", data={"doc_id": "111", "total": "1"}, follow_redirects=False)
+check("reviewing needs an admin login", r.headers["location"] == "/admin/login")
+
 admin._is_authenticated = lambda request: True
-r = client.post("/admin/held/publish", data={"doc_id": "111", "total": "lots"}, follow_redirects=False)
+r = client.post("/admin/held/review", data={"doc_id": "111", "total": "lots"}, follow_redirects=False)
 check("a bad total is refused", "held=invalid" in r.headers["location"], r.headers["location"])
-r = client.post("/admin/held/publish", follow_redirects=False,
-                data={"doc_id": "111", "total": "32.5", "sample_date": "2025-01-02", "street_name": "12 Example Rd",
-                      "trace": "true"})
+r = client.post("/admin/held/review", data={"doc_id": "111", "total": "5", "sample_date": "2999-01-01"},
+                follow_redirects=False)
+check("a sample date after today is refused", "held=future-date" in r.headers["location"], r.headers["location"])
+ENTRY = {"doc_id": "111", "total": "32.5", "sample_date": "2025-01-02", "street_name": "12 Example Rd", "trace": "true"}
+r = client.post("/admin/held/review", data=ENTRY, follow_redirects=False)
+page = r.text
+with Session() as db:
+    check("review saves nothing", db.query(PfasResult).count() == 0 and len(held_reports.list_held(db)) == 2)
+check("review shows the total, status and date as they will be saved",
+      r.status_code == 200 and "32.5 ppt" in page and "HIGH-DETECT" in page and "January 2, 2025" in page, page[:200])
+check("review shows the street without the house number", "Example Road" in page and "12 Example" not in page.split("<table>")[1].split("</table>")[0])
+check("review warns above the MCL and that Trace is dropped", "above the MCL" in page and "will not be saved" in page)
+check("review's Publish button posts the same values, confirmed",
+      'name="confirmed" value="yes"' in page and 'name="total" value="32.5"' in page and 'value="12 Example Rd"' in page)
+r = client.post("/admin/held/publish", data=ENTRY, follow_redirects=False)
+with Session() as db:
+    check("publishing without the review step is refused",
+          "held=unconfirmed" in r.headers["location"] and db.query(PfasResult).count() == 0)
+r = client.post("/admin/held/publish", data={**ENTRY, "confirmed": "yes"}, follow_redirects=False)
+check("published from the review page", "held=published" in r.headers["location"], r.headers["location"])
 with Session() as db:
     row = db.query(PfasResult).filter_by(laserfiche_doc_id=111).one()
     check("entered result has the lab's total and status",
@@ -249,7 +269,7 @@ with Session() as db:
     check("Trace is ignored on a total above ND", row.j_qualifier_present is False)
     check("entered result is not yet notified", row.notified_at is None and row.sample_date == date(2025, 1, 2))
     check("it leaves the queue", [h["doc_id"] for h in held_reports.list_held(db)] == ["222"])
-r = client.post("/admin/held/publish", data={"doc_id": "111", "total": "1"}, follow_redirects=False)
+r = client.post("/admin/held/publish", data={"doc_id": "111", "total": "1", "confirmed": "yes"}, follow_redirects=False)
 check("it can't be published twice", "held=not-held" in r.headers["location"])
 client.post("/admin/held/dismiss", data={"doc_id": "222"}, follow_redirects=False)
 with Session() as db:
@@ -269,7 +289,7 @@ with Session() as db:
 html = page_html.render(held_reports=rows, held_message="published", lf_status={}, sd_status={}, lf_errors=[],
                         sd_errors=[], geocode_queue=[], discrepancy_queue=[], hood_counts=[], config_map={})
 check("admin page lists held reports with an escaped reason",
-      'value="444"' in html and "&lt;b&gt;reason" in html and "/admin/held/publish" in html)
+      'value="444"' in html and "&lt;b&gt;reason" in html and "/admin/held/review" in html)
 
 print("ALL PASS" if not failures else f"{len(failures)} FAILED")
 sys.exit(1 if failures else 0)
