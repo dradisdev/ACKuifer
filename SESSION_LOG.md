@@ -53,3 +53,7 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Resume: see "Resume here" under F-3 in FINISH_PLAN.md
 - 2026-11-28 — F-3: privacy page with the approved text, linked from every public page and every email footer; map search now keeps typed addresses out of URLs and logs (links carry only the neighborhood), and reload/Back work in Safari
   Verified on staging; awaiting promotion to main (operator holding)
+- 2026-11-29 — A-1: Plausible analytics on public pages (production only), with events for sign-up steps, unsubscribes, 404s and report clicks, neighborhood-level page views, UTM tags on digest links and a real 404 page; subscriber tokens and searched addresses are never sent
+  Verified on staging; awaiting the second promotion, then the production check
+- 2026-11-29 — F-5: a click on a results-table row now moves the map once, however many times filters were changed
+  Verified on staging; goes out with the second promotion
