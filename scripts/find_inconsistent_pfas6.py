@@ -3,8 +3,12 @@
 with the individual compound columns.
 
 A record is flagged when pfas6_sum is less than the largest individual
-regulated compound value (PFOS, PFOA, PFHxS, PFNA, PFHpA, PFDA), which is
-impossible if pfas6_sum was correctly computed as the sum of those six.
+regulated compound value (PFOS, PFOA, PFHxS, PFNA, PFHpA, PFDA) at or above the
+reporting limit, which is impossible for a lab's certified total.
+
+D-10 (2026-11-29): values below the reporting limit (PFAS_REPORTING_LIMIT) are
+trace J values. Labs leave them out of the PFAS6 total, so an ND total beside
+trace amounts is correct and is not flagged.
 
 Surfaced in Session 10 as Bug #4. Working hypothesis is a units/scale
 mismatch (ug/L vs ng/L, factor of 1000) or a regex in
@@ -42,13 +46,11 @@ except ImportError:
 load_dotenv()
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from app.config import DB_ENV_FINGERPRINTS  # noqa: E402
+from app.config import DB_ENV_FINGERPRINTS, PFAS_REPORTING_LIMIT  # noqa: E402
 from app.db_identity import verify_db_identity  # noqa: E402
 
-# Records where pfas6_sum < max(individual compound) are mathematically
-# inconsistent. We also project calculated_sum (the sum of all 6 regulated
-# compounds) so the operator can see what pfas6_sum *should* be if it's
-# computed correctly from the compound columns.
+# Only values at or above the reporting limit count (D-10): trace J values are
+# never part of a lab's PFAS6 total. calculated_sum is the six added that way.
 QUERY = """
 SELECT
     id,
@@ -62,30 +64,38 @@ SELECT
     pfas6_sum,
     result_status,
     GREATEST(
-        COALESCE(pfos,  0),
-        COALESCE(pfoa,  0),
-        COALESCE(pfhxs, 0),
-        COALESCE(pfna,  0),
-        COALESCE(pfhpa, 0),
-        COALESCE(pfda,  0)
+        CASE WHEN pfos >= %(limit)s THEN pfos ELSE 0 END,
+        CASE WHEN pfoa >= %(limit)s THEN pfoa ELSE 0 END,
+        CASE WHEN pfhxs >= %(limit)s THEN pfhxs ELSE 0 END,
+        CASE WHEN pfna >= %(limit)s THEN pfna ELSE 0 END,
+        CASE WHEN pfhpa >= %(limit)s THEN pfhpa ELSE 0 END,
+        CASE WHEN pfda >= %(limit)s THEN pfda ELSE 0 END
     ) AS max_compound,
     (
-        COALESCE(pfos,  0) + COALESCE(pfoa,  0) + COALESCE(pfhxs, 0) +
-        COALESCE(pfna,  0) + COALESCE(pfhpa, 0) + COALESCE(pfda,  0)
+        CASE WHEN pfos >= %(limit)s THEN pfos ELSE 0 END +
+        CASE WHEN pfoa >= %(limit)s THEN pfoa ELSE 0 END +
+        CASE WHEN pfhxs >= %(limit)s THEN pfhxs ELSE 0 END +
+        CASE WHEN pfna >= %(limit)s THEN pfna ELSE 0 END +
+        CASE WHEN pfhpa >= %(limit)s THEN pfhpa ELSE 0 END +
+        CASE WHEN pfda >= %(limit)s THEN pfda ELSE 0 END
     ) AS calculated_sum
 FROM pfas_results
 WHERE COALESCE(pfas6_sum, 0) < GREATEST(
-        COALESCE(pfos,  0),
-        COALESCE(pfoa,  0),
-        COALESCE(pfhxs, 0),
-        COALESCE(pfna,  0),
-        COALESCE(pfhpa, 0),
-        COALESCE(pfda,  0)
+        CASE WHEN pfos >= %(limit)s THEN pfos ELSE 0 END,
+        CASE WHEN pfoa >= %(limit)s THEN pfoa ELSE 0 END,
+        CASE WHEN pfhxs >= %(limit)s THEN pfhxs ELSE 0 END,
+        CASE WHEN pfna >= %(limit)s THEN pfna ELSE 0 END,
+        CASE WHEN pfhpa >= %(limit)s THEN pfhpa ELSE 0 END,
+        CASE WHEN pfda >= %(limit)s THEN pfda ELSE 0 END
     )
 ORDER BY (
-    COALESCE(pfos,  0) + COALESCE(pfoa,  0) + COALESCE(pfhxs, 0) +
-    COALESCE(pfna,  0) + COALESCE(pfhpa, 0) + COALESCE(pfda,  0)
-) - COALESCE(pfas6_sum, 0) DESC;
+        CASE WHEN pfos >= %(limit)s THEN pfos ELSE 0 END +
+        CASE WHEN pfoa >= %(limit)s THEN pfoa ELSE 0 END +
+        CASE WHEN pfhxs >= %(limit)s THEN pfhxs ELSE 0 END +
+        CASE WHEN pfna >= %(limit)s THEN pfna ELSE 0 END +
+        CASE WHEN pfhpa >= %(limit)s THEN pfhpa ELSE 0 END +
+        CASE WHEN pfda >= %(limit)s THEN pfda ELSE 0 END
+    ) - COALESCE(pfas6_sum, 0) DESC;
 """
 
 
@@ -132,7 +142,7 @@ def main():
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             verify_db_identity(cur, args.expect_env, read_only=True,
                                out=sys.stderr if args.csv else sys.stdout)
-            cur.execute(QUERY)
+            cur.execute(QUERY, {"limit": PFAS_REPORTING_LIMIT})
             rows = cur.fetchall()
         conn.close()
     except psycopg2.Error as e:
@@ -159,8 +169,7 @@ def main():
         f"Found {len(rows)} pfas_results records where pfas6_sum < max(compound)."
     )
     print(
-        "Session 10 BUILD_NOTES recorded ~142 such records; significant "
-        "drift from that number warrants investigation."
+        "Expected after the D-10 correction: none. Check each against its PDF."
     )
     print()
 

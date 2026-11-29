@@ -25,6 +25,7 @@ from app.held_reports import dismiss_held, list_held, parse_total, publish_held
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.scraper import ScrapeRun, SeenDocument
 from app.models.users import Subscription, User
+from app.scrapers.report_totals import reportable_sum
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,8 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
 
     # --- PFAS6 discrepancy review queue (query-time; no migration) ---
     # Lab-math class: stored pfas6_sum (the lab's certified total) disagrees
-    # with the raw sum of the six component columns by more than tolerance.
+    # with the six component columns, added as the lab does (D-10: only values
+    # at or above the reporting limit), by more than tolerance.
     # Hidden records are excluded, so the HIDE action removes the row.
     _component_cols = ("pfos", "pfoa", "pfhxs", "pfna", "pfhpa", "pfda")
     _tol = Decimal(str(DISCREPANCY_TOLERANCE_PPT))
@@ -159,10 +161,7 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
     )
     discrepancy_queue = []
     for _r in _disc_candidates:
-        _comp_sum = sum(
-            (getattr(_r, _c) if getattr(_r, _c) is not None else Decimal(0))
-            for _c in _component_cols
-        )
+        _comp_sum = reportable_sum(getattr(_r, _c) for _c in _component_cols)
         _diff = _r.pfas6_sum - _comp_sum
         if abs(_diff) > _tol:
             discrepancy_queue.append({"r": _r, "comp_sum": _comp_sum, "diff": _diff})

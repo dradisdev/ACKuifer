@@ -16,7 +16,7 @@ Work flows dev → staging → main.
 - Migrations and data-mutating scripts are rehearsed in staging before they touch production.
 - The `scripts/` directory is gitignored BY DESIGN: the repo is public, and ad-hoc
   diagnostics/local tooling stay private by default. The ops scripts already tracked
-  there (backfill_pattern_a.py, etc.) remain tracked and commit normally. Publishing
+  there (find_inconsistent_pfas6.py, etc.) remain tracked and commit normally. Publishing
   a NEW script is a deliberate act: `git add -f scripts/<name>.py`. If `git add`
   warns that `scripts` is ignored, that's this policy working — not an error.
 

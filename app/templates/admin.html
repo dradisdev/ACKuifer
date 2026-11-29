@@ -298,8 +298,8 @@
     <h2 id="discrepancy-queue">PFAS6 Discrepancy Review ({{ discrepancy_queue | length }})</h2>
     <div class="section">
       <p style="font-size:0.85rem;color:#718096;margin-bottom:0.8rem;">
-        Records where the stored PFAS6 total differs from the raw sum of the six components by more than {{ discrepancy_tol }} ppt.
-        The stored value is usually the lab's certified total — small gaps from rounding or sub-MRL/J-qualified exclusions are normal.
+        Records where the stored PFAS6 total differs by more than {{ discrepancy_tol }} ppt from the six components added as the lab does
+        (only values at or above the reporting limit; trace J values are left out). Small gaps from rounding are normal.
         Verify against the PDF; <strong>Set</strong> corrects the stored total (recomputes status, sends no notifications), <strong>Hide</strong> removes the record from public display.
       </p>
       {% if discrepancy_queue %}
@@ -312,7 +312,7 @@
             <th>Status</th>
             <th>Trace</th>
             <th>Stored</th>
-            <th>Raw Sum</th>
+            <th>Sum (at or above limit)</th>
             <th>Diff</th>
             <th>Override (ppt)</th>
             <th></th>

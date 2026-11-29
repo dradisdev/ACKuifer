@@ -6,6 +6,7 @@ to enter by hand.
 """
 
 import re
+from decimal import Decimal
 from typing import Optional
 
 from app.config import MCL, PFAS_COMPOUNDS, PFAS_REPORTING_LIMIT
@@ -92,6 +93,14 @@ def trace_below_limit(total: Optional[float], compounds: dict) -> bool:
         (compounds.get(name) or 0) > 0
         for name, _, in_pfas6 in PFAS_COMPOUNDS if in_pfas6
     )
+
+
+def reportable_sum(values) -> Decimal:
+    """The six compounds added the way a lab totals PFAS6: only values at or above
+    the reporting limit (trace J values are left out). For review checks only;
+    the published total is always the lab's own."""
+    limit = Decimal(str(PFAS_REPORTING_LIMIT))
+    return sum((Decimal(str(v)) for v in values if v is not None and Decimal(str(v)) >= limit), Decimal(0))
 
 
 def layout_compounds(content: str) -> Optional[dict]:

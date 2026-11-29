@@ -77,6 +77,8 @@ NOTE: this script overwrites the following PfasResult fields ONLY:
       not affected by the parsing bug and may have been operator-corrected.
 """
 
+raise SystemExit("RETIRED (D-10, 2026-11-29): it rewrites PFAS6 from the compounds, which D-10 forbids (publish only the lab's certified total); use scripts/d10_correct.py. Not run.")
+
 import argparse
 import json
 import logging

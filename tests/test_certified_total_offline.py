@@ -5,6 +5,7 @@ All report text is made up; it only copies the shape of each lab layout.
   2. anything unclear is held: no total, two totals, lab package, ND beside a real detection
   3. every page the viewer shows is read; a short read holds the report
   4. a held report is stored without a result, announced once, entered by hand
+  Also: the trace flag behind the map note, and the review sum that leaves out trace values
 Run: python3 tests/test_certified_total_offline.py
 """
 import os
@@ -135,6 +136,12 @@ for name, text, expected in [
 ]:
     got = parse(text)[2]["j_qualifier_present"]
     check(f"trace flag: {name}", got is expected, f"got {got}")
+
+from decimal import Decimal  # noqa: E402
+check("review sum leaves out trace values, as the lab does",
+      rt.reportable_sum([Decimal("2.5"), 1.2, None, 0, "2.0"]) == Decimal("4.5"))
+ADMIN_SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "routers", "admin.py")
+check("/admin discrepancy queue uses the review sum", "reportable_sum(" in open(ADMIN_SRC).read())
 
 
 # 3. page reading, with a local page standing in for the portal viewer
