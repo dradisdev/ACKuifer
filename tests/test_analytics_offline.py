@@ -50,7 +50,7 @@ def environment(name):
         os.environ["RAILWAY_ENVIRONMENT_NAME"] = name
 
 
-NOT_PUBLIC = {"admin.html", "admin_login.html", "index-old.html", "search_handoff.html",
+NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "search_handoff.html",
               "_analytics.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
 check("found the 10 public pages", len(public) == 10, public)
@@ -76,7 +76,7 @@ for name in public:
     check(f"{name}: outbound, download and form tracking off, URL cleaning on",
           all(s in page for s in ("formSubmissions: false", "fileDownloads: false",
                                   "outboundLinks: false", "transformRequest")))
-for name in ("admin.html", "admin_login.html"):
+for name in ("admin.html", "admin_login.html", "admin_held_confirm.html"):
     check(f"{name} has no analytics (admin)",
           "_analytics" not in (ROOT / "app/templates" / name).read_text())
 

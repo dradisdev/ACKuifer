@@ -85,26 +85,53 @@ def parse_total(raw: str) -> Optional[float]:
     return value if 0 <= value < float("inf") else None
 
 
-def publish_held(db, doc_id: str, total: float, sample_date, street_name, trace: bool) -> bool:
-    """Publish a held report with the total the operator read from the PDF."""
+def preview_held(db, doc_id: str, total: float, sample_date, street_name, trace: bool) -> Optional[dict]:
+    """Exactly what publishing would store and show, or None if the report isn't waiting."""
     from app.geo import resolve_location
 
     row = db.query(SeenDocument).filter_by(doc_key=doc_id, parse_status=PARSE_STATUS_HELD).first()
-    if not row or db.query(PfasResult).filter_by(laserfiche_doc_id=int(doc_id)).first():
-        return False
+    if not row or not doc_id.isdigit() or db.query(PfasResult).filter_by(laserfiche_doc_id=int(doc_id)).first():
+        return None
     details = _details(row)
-    geo = resolve_location(details.get("map_number"), details.get("parcel_number"))
+    map_number, parcel_number = details.get("map_number"), details.get("parcel_number")
+    geo = resolve_location(map_number, parcel_number)
+    same_parcel = db.query(PfasResult).filter_by(
+        map_number=map_number, parcel_number=parcel_number, hidden=False).count() if map_number else 0
+    return {
+        "row": row,
+        "doc_id": doc_id,
+        "reason": details.get("reason", ""),
+        "map_number": map_number,
+        "parcel_number": parcel_number,
+        "neighborhood": geo["neighborhood"] if geo else FALLBACK_NEIGHBORHOOD,
+        "street_name": street_name,
+        "sample_date": sample_date,
+        "total": total,
+        "status": classify_result_status(total),
+        "above_mcl": total > MCL,
+        "trace": bool(trace) and total == 0,
+        "trace_ignored": bool(trace) and total != 0,
+        "same_parcel_results": same_parcel,
+    }
+
+
+def publish_held(db, doc_id: str, total: float, sample_date, street_name, trace: bool) -> bool:
+    """Publish a held report with the total the operator read from the PDF."""
+    p = preview_held(db, doc_id, total, sample_date, street_name, trace)
+    if p is None:
+        return False
+    row = p["row"]
     db.add(PfasResult(
         laserfiche_doc_id=int(doc_id),
-        map_number=details.get("map_number"),
-        parcel_number=details.get("parcel_number"),
-        neighborhood=geo["neighborhood"] if geo else FALLBACK_NEIGHBORHOOD,
+        map_number=p["map_number"],
+        parcel_number=p["parcel_number"],
+        neighborhood=p["neighborhood"],
         street_name=street_name,
         sample_date=sample_date,
         pfas6_sum=Decimal(str(total)),
-        j_qualifier_present=bool(trace) and total == 0,
-        pass_fail="FAIL" if total > MCL else "PASS",
-        result_status=classify_result_status(total),
+        j_qualifier_present=p["trace"],
+        pass_fail="FAIL" if p["above_mcl"] else "PASS",
+        result_status=p["status"],
         # When the crawler found it, so the new-subscriber cutoff (D-7) holds
         discovered_at=row.discovered_at,
     ))
