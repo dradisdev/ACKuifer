@@ -707,3 +707,33 @@ def send_deadmans_alert(source: str, last_run_at, reason: Optional[str] = None) 
     except Exception:
         logger.exception("Failed to send dead man's switch alert for %s", source)
         return False
+
+def send_held_reports_alert(held: list) -> bool:
+    """Tell the operator which reports are waiting for hand entry (D-10).
+
+    `held` is [(doc_id, reason)]. No addresses or values are included.
+    """
+    if not settings.resend_api_key or not settings.operator_email:
+        logger.warning("Cannot send held-report alert — missing RESEND_API_KEY or OPERATOR_EMAIL")
+        return False
+
+    resend.api_key = settings.resend_api_key
+    rows = "".join(
+        f"<li>Report {html_escape(str(doc_id))}: {html_escape(reason)}</li>" for doc_id, reason in held
+    )
+    html = (
+        f"<p>{len(held)} lab report(s) could not be read with certainty and are not published.</p>"
+        f"<ul>{rows}</ul>"
+        f'<p><a href="{settings.base_url}/admin#held-reports">Enter them in the admin dashboard</a></p>'
+    )
+    try:
+        resend.Emails.send({
+            "from": settings.email_from,
+            "to": [settings.operator_email],
+            "subject": f"ACKuifer: {len(held)} report(s) held for entry",
+            "html": html,
+        })
+        return True
+    except Exception:
+        logger.exception("Failed to send held-report alert")
+        return False

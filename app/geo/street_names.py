@@ -64,6 +64,18 @@ def normalize_street_name(name: Optional[str]) -> Optional[str]:
     return core + tail
 
 
+def street_from_address(address: Optional[str]) -> Optional[str]:
+    """Street name only, in its standard spelling. House numbers are never shown."""
+    if not address:
+        return None
+    # Take portion before first comma
+    street_part = address.split(",")[0].strip()
+    # Strip leading house number + optional letter suffix (e.g. "30R"), and a
+    # fraction that belongs to it (e.g. "12 1/2").
+    street_part = re.sub(r"^\d+[A-Za-z]?(?:\s+\d+/\d+)?\s+", "", street_part)
+    return normalize_street_name(street_part) if street_part else None
+
+
 def apply_search_corrections(query: str) -> str:
     """Spell out known street names inside a free-text search ("10 5th Way" -> "10 Fifth Way").
 

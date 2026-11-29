@@ -107,6 +107,7 @@ def main():
         result["parse_errors"],
         result["skipped_seen"],
     )
+    logger.info("  Held for hand entry: %d", result.get("held_reports", 0))
 
     if result["errors"]:
         logger.warning("Parse errors:")

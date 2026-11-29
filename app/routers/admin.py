@@ -4,7 +4,7 @@ import hashlib
 import logging
 import secrets
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -20,6 +20,8 @@ from app.config import (
     settings,
 )
 from app.database import SessionLocal, get_db
+from app.geo.street_names import street_from_address
+from app.held_reports import dismiss_held, list_held, parse_total, publish_held
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.scraper import ScrapeRun, SeenDocument
 from app.models.users import Subscription, User
@@ -200,6 +202,8 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
         "lf_status": lf_status,
         "sd_status": sd_status,
         "lf_errors": lf_errors,
+        "held_reports": list_held(db),
+        "held_message": request.query_params.get("held", ""),
         "sd_errors": sd_errors,
         "geocode_queue": geocode_queue,
         "discrepancy_queue": discrepancy_queue,
@@ -321,6 +325,43 @@ def override_pfas6(
         )
 
     return RedirectResponse(url="/admin#discrepancy-queue", status_code=303)
+
+
+# --- Held reports: hand entry (D-10) ---
+
+@router.post("/held/publish")
+def held_publish(
+    request: Request,
+    doc_id: str = Form(...),
+    total: str = Form(...),
+    sample_date: str = Form(""),
+    street_name: str = Form(""),
+    trace: bool = Form(False),
+    db: Session = Depends(get_db),
+):
+    if not _is_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+
+    value = parse_total(total)
+    try:
+        sampled = date.fromisoformat(sample_date) if sample_date else None
+    except ValueError:
+        sampled = None
+    if value is None or (sample_date and sampled is None):
+        outcome = "invalid"
+    elif publish_held(db, doc_id, value, sampled, street_from_address(street_name), trace):
+        outcome = "published"
+    else:
+        outcome = "not-held"
+    return RedirectResponse(url=f"/admin?held={outcome}#held-reports", status_code=303)
+
+
+@router.post("/held/dismiss")
+def held_dismiss(request: Request, doc_id: str = Form(...), db: Session = Depends(get_db)):
+    if not _is_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    dismiss_held(db, doc_id)
+    return RedirectResponse(url="/admin?held=dismissed#held-reports", status_code=303)
 
 
 # --- Manual scraper triggers ---
