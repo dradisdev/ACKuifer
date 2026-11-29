@@ -42,6 +42,8 @@
     }
     @media (max-width: 480px) { .container { padding: 1.5rem 1rem; } }
   </style>
+{% set analytics_event = "signup_submit" %}
+{% include "_analytics.html" %}
 </head>
 <body>
   <div class="topbar">

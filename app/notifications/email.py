@@ -5,11 +5,19 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from html import escape as html_escape
 from typing import Optional
+from urllib.parse import urlencode
 
 import resend
 from sqlalchemy.orm import Session
 
-from app.config import MCL, PRIVACY_PATH, RETEST_WINDOW_DAYS, SMS_THRESHOLD, settings
+from app.config import (
+    DIGEST_UTM_PARAMS,
+    MCL,
+    PRIVACY_PATH,
+    RETEST_WINDOW_DAYS,
+    SMS_THRESHOLD,
+    settings,
+)
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.users import Subscription, User
 
@@ -20,15 +28,22 @@ from app.geo.street_names import normalize_street_name
 from app.routers.api import _clean_sd_street_name, older_report_label, strip_unit_designator
 
 
-def _footer_note_html() -> str:
+def _digest_link(url: str) -> str:
+    """A-1: tag a digest link to our own site, escaped for an HTML attribute."""
+    separator = "&" if "?" in url else "?"
+    return html_escape(f"{url}{separator}{urlencode(DIGEST_UTM_PARAMS)}")
+
+
+def _footer_note_html(link=lambda url: url) -> str:
     """Closing footer line shared by the digest, confirmation and reconfirmation emails.
 
     F-3: carries the Privacy link, built from BASE_URL like every other emailed link.
+    The digest passes `link` to add its UTM tags (A-1); other emails don't.
     """
     return f"""<p style="font-size:12px;color:#A0AEC0;margin:8px 0 0 0;">
         ACKuifer is an independent public-interest service. Your email is never shared.
-        <a href="{settings.base_url}" style="color:#A0AEC0;">ackuifer.org</a> &middot;
-        <a href="{settings.base_url}{PRIVACY_PATH}" style="color:#A0AEC0;">Privacy</a>
+        <a href="{link(settings.base_url)}" style="color:#A0AEC0;">ackuifer.org</a> &middot;
+        <a href="{link(settings.base_url + PRIVACY_PATH)}" style="color:#A0AEC0;">Privacy</a>
       </p>"""
 
 
@@ -304,7 +319,7 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
 
   <div style="background:#1A3A5C;padding:16px 20px;border-radius:8px 8px 0 0;">
     <h1 style="color:#FFFFFF;font-size:18px;margin:0;">
-      <a href="{settings.base_url}" style="color:#FFFFFF;text-decoration:none;">ACKuifer</a>
+      <a href="{_digest_link(settings.base_url)}" style="color:#FFFFFF;text-decoration:none;">ACKuifer</a>
     </h1>
   </div>
 
@@ -321,11 +336,11 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
 
     <div style="margin-top:24px;padding-top:16px;border-top:1px solid #EDF2F7;">
       <p style="font-size:13px;color:#718096;margin:0;">
-        <a href="{settings.base_url}/map" style="color:#2B6CB0;text-decoration:none;">View map</a> &middot;
-        <a href="{manage_url}" style="color:#2B6CB0;text-decoration:none;">Manage subscriptions</a> &middot;
-        <a href="{unsubscribe_url}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
+        <a href="{_digest_link(settings.base_url + "/map")}" style="color:#2B6CB0;text-decoration:none;">View map</a> &middot;
+        <a href="{_digest_link(manage_url)}" style="color:#2B6CB0;text-decoration:none;">Manage subscriptions</a> &middot;
+        <a href="{_digest_link(unsubscribe_url)}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
       </p>
-      {_footer_note_html()}
+      {_footer_note_html(_digest_link)}
     </div>
   </div>
 
