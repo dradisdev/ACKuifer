@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app import analytics
 from app.config import CONTACT_EMAIL, PRIVACY_LAST_UPDATED, PRIVACY_PATH, settings
 from app.database import get_db
 from app.geo.neighborhood import get_all_neighborhoods
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["signup"])
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["privacy_path"] = PRIVACY_PATH
+analytics.register(templates)
 
 _EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 

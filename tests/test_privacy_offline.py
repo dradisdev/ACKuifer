@@ -67,9 +67,9 @@ check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 # 2. Every public page links to it. New templates count as public unless listed here.
 # search_handoff.html is never seen: it replaces itself with the map at once.
 NOT_PUBLIC = {"admin.html", "admin_login.html", "index-old.html", "privacy.html",
-              "search_handoff.html"}
+              "search_handoff.html", "_analytics.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
-check("found the 8 public templates", len(public) == 8, public)
+check("found the 9 public templates", len(public) == 9, public)
 link = f'href="{PRIVACY_PATH}"'
 for env_name, templates in (("map", map_router.templates), ("signup", signup_router.templates)):
     for name in public:
@@ -82,7 +82,8 @@ for name in ("admin.html", "admin_login.html"):
 # 3. Emails
 email_link = f'href="{settings.base_url}{PRIVACY_PATH}"'
 digest = email._build_digest_html("Madaket", [], "https://u.test/unsub", "https://u.test/manage")
-check("digest email links to privacy", email_link in digest)
+check("digest email links to privacy (with the digest's UTM tags)",
+      f'href="{settings.base_url}{PRIVACY_PATH}?utm_source=digest&amp;utm_medium=email"' in digest)
 reconfirm = email._build_reconfirmation_html("a@example.com", "https://u.test/re", "https://u.test/unsub")
 check("reconfirmation email links to privacy", email_link in reconfirm)
 
@@ -174,7 +175,7 @@ check("search (not found): error message handed to the map", "No results found f
 resp, _ = _search(_fails)
 check("search (geocoder fails): error message handed to the map", "temporarily unavailable" in resp.text)
 page_map = TestClient(app).get("/map").text
-check("map page reads the handoff and marks fresh searches for A-1's Map Search event",
+check("map page reads the handoff and marks fresh searches for A-1's search view",
       "sessionStorage.removeItem(key)" in page_map and "_searchFresh = _search !== null;" in page_map)
 resp = TestClient(app).post("/map?" + urllib.parse.urlencode({"neighborhood": hood}),
                             data={"address": ADDRESS}, follow_redirects=False)

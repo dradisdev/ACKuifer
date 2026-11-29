@@ -53,6 +53,8 @@
     }
     @media (max-width: 480px) { .container { padding: 1.5rem 1rem; } }
   </style>
+{% set analytics_event = "signup_confirmed" if success else none %}
+{% include "_analytics.html" %}
 </head>
 <body>
   <div class="topbar">

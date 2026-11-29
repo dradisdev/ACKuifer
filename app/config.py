@@ -193,6 +193,41 @@ NEIGHBORHOOD_VIEW_ZOOM: int = 13
 SEARCH_HANDOFF_KEY: str = "ackuifer_search_handoff"
 SEARCH_HANDOFF_MAX_AGE_MS: int = 30000
 
+# A-1: Plausible analytics (no cookies, no personal data). The script URL is
+# public (it is in every page) and fixes the site it reports to: ackuifer.org,
+# whatever hostname serves the page (so www counts too).
+PLAUSIBLE_SCRIPT_URL: str = "https://plausible.io/js/pa-eTJy6j8zusgKo_KEKoIxn.js"
+# Pages load analytics only in this Railway environment (never staging or local).
+RAILWAY_ENVIRONMENT_ENV_VAR: str = "RAILWAY_ENVIRONMENT_NAME"
+PLAUSIBLE_ENVIRONMENT_NAME: str = "production"
+# Custom event names. Each must match a goal in the Plausible dashboard exactly.
+ANALYTICS_EVENTS: dict = {
+    "signup_submit": "Signup Submit",
+    "signup_confirmed": "Signup Confirmed",
+    "unsubscribe": "Unsubscribe",
+    "not_found": "404",
+    "report_laserfiche": "Report Click: Board of Health",
+    "report_massdep": "Report Click: MassDEP",
+}
+# Virtual page views (/search/<neighborhood>, /report/<neighborhood>): they show
+# in Top Pages on the Starter plan. Never an address or a street.
+ANALYTICS_SEARCH_PREFIX: str = "/search/"
+ANALYTICS_REPORT_PREFIX: str = "/report/"
+# Query parameters left on URLs sent to Plausible; everything else (tokens,
+# neighborhood) is removed first.
+ANALYTICS_KEPT_QUERY_PARAMS: tuple = (
+    "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "ref", "source",
+)
+# First path segments whose next segment is a subscriber's token: cut off.
+ANALYTICS_TOKEN_PATHS: tuple = ("confirm", "manage", "unsubscribe")
+# Any other path segment this long is treated as a token too (mistyped links).
+ANALYTICS_MAX_PATH_SEGMENT: int = 32
+# Tags on digest email links to our own site (never on report links).
+DIGEST_UTM_PARAMS: dict = {"utm_source": "digest", "utm_medium": "email"}
+
+# A-1: "page not found" stays plain JSON under these paths (no page, no analytics).
+NOT_FOUND_PLAIN_PREFIXES: tuple = ("/api", "/static", "/admin")
+
 # Days within which same-street results are treated as retests in digest
 RETEST_WINDOW_DAYS: int = 60
 

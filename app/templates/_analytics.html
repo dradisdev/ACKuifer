@@ -1,0 +1,63 @@
+{#- A-1: Plausible, on every public page (never admin), production only.
+    A page may set analytics_event (a key of ANALYTICS_EVENTS) before including.
+    Every URL and referrer is cleaned in the browser before it is sent: subscriber
+    tokens and all but the UTM-style query parameters are removed. Outbound-link,
+    file-download and form tracking stay off: they would send report addresses. -#}
+{%- set a = analytics_config() %}
+{%- if a %}
+<script async src="{{ a.script_url }}"></script>
+<script>
+  window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+  (function () {
+    var keep = {{ a.keep_params | tojson }};
+    var tokenPaths = {{ a.token_paths | tojson }};
+    var maxSegment = {{ a.max_segment }};
+
+    function clean(url) {
+      try {
+        var u = new URL(url);
+        var parts = u.pathname.split('/').filter(Boolean);
+        if (parts.length && tokenPaths.indexOf(parts[0].toLowerCase()) !== -1) parts = parts.slice(0, 1);
+        parts = parts.map(function (p) { return p.length >= maxSegment ? '_' : p; });
+        var query = new URLSearchParams();
+        u.searchParams.forEach(function (value, key) {
+          if (keep.indexOf(key) !== -1) query.append(key, value);
+        });
+        var search = query.toString();
+        return u.origin + '/' + parts.join('/') + (search ? '?' + search : '');
+      } catch (e) { return null; }
+    }
+
+    plausible.init({
+      formSubmissions: false,
+      fileDownloads: false,
+      outboundLinks: false,
+      transformRequest: function (payload) {
+        payload.u = clean(payload.u);
+        if (!payload.u) return null;  // unreadable URL: send nothing
+        if (payload.r) payload.r = clean(payload.r);
+        return payload;
+      }
+    });
+
+    function slug(name) {
+      return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'unknown';
+    }
+    function virtualView(prefix, neighborhood) {
+      plausible('pageview', { url: location.origin + prefix + slug(neighborhood) });
+    }
+    var events = {{ a.events | tojson }};
+    window.ackAnalytics = {
+      search: function (neighborhood) { virtualView({{ a.search_prefix | tojson }}, neighborhood); },
+      report: function (source, neighborhood) {
+        var name = events['report_' + source];
+        if (name) plausible(name);
+        virtualView({{ a.report_prefix | tojson }}, neighborhood);
+      }
+    };
+    {%- if analytics_event %}
+    plausible({{ a.events[analytics_event] | tojson }});
+    {%- endif %}
+  })();
+</script>
+{%- endif %}

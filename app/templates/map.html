@@ -96,6 +96,7 @@
       #map { height: calc(100vh - 260px); }
     }
   </style>
+{% include "_analytics.html" %}
 </head>
 <body>
   <div class="topbar">
@@ -214,7 +215,7 @@ let _search = null;
 let _searchError = null;
 let _searchAddress = '';
 // True only on the page a search just produced (not on a reload or Back restore):
-// the place for A-1's "Map Search" event, with _searchNeighborhood as its property.
+// where A-1 records the search, by neighborhood only.
 let _searchFresh = false;
 let _handoff = null;
 try {
@@ -246,6 +247,19 @@ const _searchNeighborhood = (_search && _search.neighborhood) || null;
 // searched neighborhood; the server sends null for an unknown name.
 const _hoodView = {{ hood_view | default(none) | tojson }};
 const _alertNeighborhood = _searchNeighborhood || (_hoodView && _hoodView.name) || null;
+// A-1: analytics (production only). A new search counts once, by neighborhood.
+if (_searchFresh && window.ackAnalytics) window.ackAnalytics.search(_searchNeighborhood);
+// A-1: report link clicks (map popups and the results table), including
+// middle-clicks. Capture phase, so nothing on the map can swallow the click.
+function _onReportClick(e) {
+  if (e.type === 'auxclick' && e.button !== 1) return;
+  const link = e.target.closest && e.target.closest('a[data-report-source]');
+  if (link && window.ackAnalytics) {
+    window.ackAnalytics.report(link.dataset.reportSource, link.dataset.reportNeighborhood);
+  }
+}
+document.addEventListener('click', _onReportClick, true);
+document.addEventListener('auxclick', _onReportClick, true);
 if (_searchError) {
   const errDiv = document.createElement('div');
   errDiv.style.cssText = 'background:#fff3cd;color:#856404;border:1px solid #ffc107;padding:0.75rem 1rem;margin:0.5rem 1rem;border-radius:6px;font-size:0.9rem;';
@@ -343,7 +357,7 @@ function buildPopupHtml(r) {
       ${aboveMCL ? ' <span style="color:#e53e3e;font-weight:700;">Above MCL</span>' : ''}<br>
       ${formatDate(r.sample_date)}<br>
       <span class="popup-source">${SOURCE_LABELS[r.source] || r.source}</span><br>
-      ${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" rel="noopener">View report</a>` : ''}
+      ${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">View report</a>` : ''}
       ${debugLine}
     </div>
   `;
@@ -415,7 +429,7 @@ function renderMarkers() {
         ${r.is_retest ? '<span class="retest-badge">Retest</span>' : ''}
       </td>
       <td>${formatDate(r.sample_date)}</td>
-      <td>${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank">Report</a>` : '—'}</td>
+      <td>${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">Report</a>` : '—'}</td>
     `;
     tbody.appendChild(tr);
   });
