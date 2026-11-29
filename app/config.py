@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     laserfiche_max_consecutive_blocks: int = 3
     # Folder names listed in a degraded run's error message (the rest are counted).
     laserfiche_degraded_folder_names_max: int = 50
+    # D-10: report reading. Every page the viewer shows is read; a longer report,
+    # or one whose pages can't all be read, is held for hand entry.
+    laserfiche_report_max_pages: int = 60
+    laserfiche_report_page_wait_ms: int = 1500
     # CATCHUP_RUN=1 starts a full crawl on deploy, outside the schedule (N-11), and
     # records the run as a catch-up. It does not label results (see
     # OLDER_REPORT_MIN_AGE_DAYS).
@@ -166,6 +170,37 @@ MCL: float = 20.0
 
 # 80% of MCL; triggers standalone SMS alert
 SMS_THRESHOLD: float = 16.0
+
+# --- All 18 PFAS compounds (from prototype) ---
+# (short_name, long_name, in_pfas6)
+PFAS_COMPOUNDS = [
+    ("PFOS", "PERFLUOROOCTANESULFONIC ACID", True),
+    ("PFOA", "PERFLUOROOCTANOIC ACID", True),
+    ("PFHxS", "PERFLUOROHEXANESULFONIC ACID", True),
+    ("PFNA", "PERFLUORONONANOIC ACID", True),
+    ("PFHpA", "PERFLUOROHEPTANOIC ACID", True),
+    ("PFDA", "PERFLUORODECANOIC ACID", True),
+    ("PFBS", "PERFLUOROBUTANESULFONIC ACID", False),
+    ("PFDoA", "PERFLUORODODECANOIC ACID", False),
+    ("PFHxA", "PERFLUOROHEXANOIC ACID", False),
+    ("PFTA", "PERFLUOROTETRADECANOIC ACID", False),
+    ("PFTrDA", "PERFLUOROTRIDECANOIC ACID", False),
+    ("PFUnA", "PERFLUOROUNDECANOIC ACID", False),
+    ("NEtFOSAA", "N-ETHYL PERFLUOROOCTANESULFONAMIDOACETIC ACID", False),
+    ("NMeFOSAA", "N-METHYL PERFLUOROOCTANESULFONAMIDOACETIC ACID", False),
+    ("11Cl-PF3OUdS", "11-CHLOROEICOSAFLUORO-3-OXAUNDECANE-1-SULFONIC ACID", False),
+    ("9Cl-PF3ONS", "9-CHLOROHEXADECAFLUORO-3-OXANONE-1-SULFONIC ACID", False),
+    ("ADONA", "4,8-DIOXA-3H-PERFLUORONONANOIC ACID", False),
+    ("HFPO-DA", "HEXAFLUOROPROPYLENE OXIDE DIMER ACID", False),
+]
+
+# Lab minimum reporting limit (ppt). Smaller results are J-flagged estimates.
+PFAS_REPORTING_LIMIT: float = 2.0
+
+# D-10: seen_documents.parse_status for a report held for hand entry in /admin,
+# and for one the operator dismissed as having nothing to publish.
+PARSE_STATUS_HELD: str = "held"
+PARSE_STATUS_DISMISSED: str = "dismissed"
 
 # MassDEP Imminent Hazard threshold; triggers HAZARD status
 IH_THRESHOLD: float = 90.0
@@ -248,6 +283,10 @@ OLDER_REPORT_LABEL: str = (
     "but only recently added to ACKuifer."
 )
 OLDER_REPORT_SHORT: str = "Older report, newly added"
+
+# D-10: map popup note on a Non-detect (lab total ND) whose report lists one of
+# the six PFAS6 compounds as a trace (J) amount below the reporting limit.
+TRACE_NOTE: str = "Trace amounts below the reporting limit."
 
 # D-3 street names: a trailing abbreviated suffix is spelled out for display and
 # on new results (key: lower case, no trailing dot). Only the last word changes,

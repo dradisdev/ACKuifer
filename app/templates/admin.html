@@ -200,6 +200,54 @@
       </div>
     </div>
 
+    <!-- ===== HELD REPORTS (D-10) ===== -->
+    <h2 id="held-reports">Reports Held for Entry ({{ held_reports | length }})</h2>
+    <div class="section">
+      {% if held_message == 'published' %}<p><span class="status-green">Published</span> It goes out in digests after the next crawl that finds new reports.</p>
+      {% elif held_message == 'dismissed' %}<p><span class="status-gray">Dismissed</span></p>
+      {% elif held_message == 'invalid' %}<p><span class="status-red">Not saved</span> The total must be ND or a number.</p>
+      {% elif held_message == 'not-held' %}<p><span class="status-red">Not saved</span> That report is no longer waiting, or already has a result.</p>
+      {% endif %}
+      <p style="font-size:0.85rem;color:#718096;margin-bottom:0.8rem;">
+        These reports are not public. Open each PDF and type the <strong>PFAS6 total the lab certified</strong> for the well sample
+        (not a field blank or quality-control sample): a number, or ND. Never add up compounds yourself.
+        Tick <strong>Trace</strong> if the total is ND but the lab lists amounts below the reporting limit.
+        <strong>Dismiss</strong> if there is nothing to publish.
+      </p>
+      {% if held_reports %}
+      <table>
+        <thead><tr><th>Report</th><th>Why held</th><th>Map / Parcel</th><th>Certified total, sample date, street (no house number)</th><th></th></tr></thead>
+        <tbody>
+        {% for h in held_reports %}
+        <tr>
+          <td><a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ h.doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener" class="mono">{{ h.doc_id }}</a></td>
+          <td>{{ h.reason }}</td>
+          <td>{{ h.map_number or '?' }} / {{ h.parcel_number or '?' }}</td>
+          <td>
+            <form method="post" action="/admin/held/publish" class="form-inline" onsubmit="return confirm('Publish report {{ h.doc_id }} with total ' + this.total.value + '?');">
+              <input type="hidden" name="doc_id" value="{{ h.doc_id }}">
+              <input type="text" name="total" placeholder="ppt or ND" style="width:90px;" required>
+              <input type="date" name="sample_date" value="{{ h.sample_date or '' }}">
+              <input type="text" name="street_name" value="{{ h.street_name or '' }}" placeholder="Street" style="width:150px;">
+              <label style="white-space:nowrap;"><input type="checkbox" name="trace" value="true"> Trace</label>
+              <button type="submit" class="btn btn-primary btn-sm">Publish</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/held/dismiss" onsubmit="return confirm('Dismiss report {{ h.doc_id }} without publishing?');">
+              <input type="hidden" name="doc_id" value="{{ h.doc_id }}">
+              <button type="submit" class="btn btn-danger btn-sm">Dismiss</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty-state">No reports waiting</p>
+      {% endif %}
+    </div>
+
     <!-- ===== GEOCODE REVIEW QUEUE ===== -->
     <h2 id="geocode-queue">Geocode Review Queue ({{ geocode_queue | length }})</h2>
     <div class="section">
@@ -250,8 +298,8 @@
     <h2 id="discrepancy-queue">PFAS6 Discrepancy Review ({{ discrepancy_queue | length }})</h2>
     <div class="section">
       <p style="font-size:0.85rem;color:#718096;margin-bottom:0.8rem;">
-        Records where the stored PFAS6 total differs from the raw sum of the six components by more than {{ discrepancy_tol }} ppt.
-        The stored value is usually the lab's certified total — small gaps from rounding or sub-MRL/J-qualified exclusions are normal.
+        Records where the stored PFAS6 total differs by more than {{ discrepancy_tol }} ppt from the six components added as the lab does
+        (only values at or above the reporting limit; trace J values are left out). Small gaps from rounding are normal.
         Verify against the PDF; <strong>Set</strong> corrects the stored total (recomputes status, sends no notifications), <strong>Hide</strong> removes the record from public display.
       </p>
       {% if discrepancy_queue %}
@@ -262,9 +310,9 @@
             <th>Street</th>
             <th>Date</th>
             <th>Status</th>
-            <th>J</th>
+            <th>Trace</th>
             <th>Stored</th>
-            <th>Raw Sum</th>
+            <th>Sum (at or above limit)</th>
             <th>Diff</th>
             <th>Override (ppt)</th>
             <th></th>
@@ -277,7 +325,7 @@
           <td>{{ d.r.street_name or '—' }}</td>
           <td>{{ d.r.sample_date.strftime('%Y-%m-%d') if d.r.sample_date else '' }}</td>
           <td>{{ d.r.result_status }}</td>
-          <td>{{ 'J' if d.r.j_qualifier_present else '' }}</td>
+          <td>{{ 'Trace' if d.r.j_qualifier_present else '' }}</td>
           <td class="mono">{{ d.r.pfas6_sum }}</td>
           <td class="mono">{{ d.comp_sum }}</td>
           <td class="mono">{{ '%+.2f' | format(d.diff | float) }}</td>

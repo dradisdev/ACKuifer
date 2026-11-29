@@ -145,8 +145,7 @@ dbi.verify_db_identity(Cursor((ADDR, NAME, 414, "off"), PROD), "prod", out=buf)
 check("identity line prints host and address", f"host={PROD}" in buf.getvalue() and f"addr={ADDR}" in buf.getvalue())
 
 # 5. scripts (private ones are absent from a public checkout, so only check what's here)
-KEPT = ["scripts/backfill_pattern_a.py", "scripts/backfill_pattern_b.py",
-        "scripts/find_inconsistent_pfas6.py", "scripts/partition_b_queue.py",
+KEPT = ["scripts/find_inconsistent_pfas6.py", "scripts/partition_b_queue.py",
         "scripts/d8_seed_reparse.py", "scripts/d3_rehearsal_reset.py",
         "scripts/d3b_label_check.py", "scripts/d7_staging_check.py",
         "migrations/003_add_parcel_override.py", "migrations/004_add_older_report.py"]

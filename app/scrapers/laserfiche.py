@@ -20,37 +20,22 @@ from typing import Optional
 
 from playwright.sync_api import sync_playwright, Page
 
-from app.config import settings, classify_result_status, FALLBACK_NEIGHBORHOOD, MCL, NOTIFIABLE_RUN_STATUSES
+from app.config import settings, classify_result_status, FALLBACK_NEIGHBORHOOD, MCL, NOTIFIABLE_RUN_STATUSES, PFAS_COMPOUNDS
 from app.database import SessionLocal
 from app.models.results import PfasResult
 from app.models.scraper import SeenDocument, ScrapeRun
 from app.geo import resolve_location
-from app.geo.street_names import normalize_street_name
+from app.geo.street_names import street_from_address
+from app.held_reports import hold_report, send_held_alert
+from app.scrapers.report_totals import (
+    HOLD_ND_CONTRADICTED,
+    certified_total,
+    contradicts_nd,
+    layout_compounds,
+    trace_below_limit,
+)
 
 logger = logging.getLogger(__name__)
-
-# --- All 18 PFAS compounds (from prototype) ---
-# (short_name, long_name, in_pfas6)
-PFAS_COMPOUNDS = [
-    ("PFOS", "PERFLUOROOCTANESULFONIC ACID", True),
-    ("PFOA", "PERFLUOROOCTANOIC ACID", True),
-    ("PFHxS", "PERFLUOROHEXANESULFONIC ACID", True),
-    ("PFNA", "PERFLUORONONANOIC ACID", True),
-    ("PFHpA", "PERFLUOROHEPTANOIC ACID", True),
-    ("PFDA", "PERFLUORODECANOIC ACID", True),
-    ("PFBS", "PERFLUOROBUTANESULFONIC ACID", False),
-    ("PFDoA", "PERFLUORODODECANOIC ACID", False),
-    ("PFHxA", "PERFLUOROHEXANOIC ACID", False),
-    ("PFTA", "PERFLUOROTETRADECANOIC ACID", False),
-    ("PFTrDA", "PERFLUOROTRIDECANOIC ACID", False),
-    ("PFUnA", "PERFLUOROUNDECANOIC ACID", False),
-    ("NEtFOSAA", "N-ETHYL PERFLUOROOCTANESULFONAMIDOACETIC ACID", False),
-    ("NMeFOSAA", "N-METHYL PERFLUOROOCTANESULFONAMIDOACETIC ACID", False),
-    ("11Cl-PF3OUdS", "11-CHLOROEICOSAFLUORO-3-OXAUNDECANE-1-SULFONIC ACID", False),
-    ("9Cl-PF3ONS", "9-CHLOROHEXADECAFLUORO-3-OXANONE-1-SULFONIC ACID", False),
-    ("ADONA", "4,8-DIOXA-3H-PERFLUORONONANOIC ACID", False),
-    ("HFPO-DA", "HEXAFLUOROPROPYLENE OXIDE DIMER ACID", False),
-]
 
 # Laserfiche viewer UI chrome that contaminates plain-text extraction
 UI_GARBAGE = [
@@ -426,33 +411,63 @@ def _strip_ui_chrome(text: str) -> str:
 
 
 def _extract_street_name(address: str) -> Optional[str]:
-    """Extract street name from full address, stripping house number.
+    """Street name from a full address, house number stripped, standard spelling."""
+    return street_from_address(address)
 
-    The result is stored in its standard spelling (D-3, normalize_street_name).
+
+class ReportBlocked(Exception):
+    """The portal showed its bot check instead of the report."""
+
+
+def _viewer_page_count(body_text: str) -> Optional[int]:
+    """The viewer toolbar's "/ N", which comes before the report text.
+
+    Reports need not print "Page N of M", so only the viewer's own count says
+    how many pages there are (D-10).
     """
-    if not address:
-        return None
-    # Take portion before first comma
-    street_part = address.split(",")[0].strip()
-    # Strip leading house number + optional letter suffix (e.g. "30R"), and a
-    # fraction that belongs to it (e.g. "12 1/2"): house numbers are never shown.
-    street_part = re.sub(r"^\d+[A-Za-z]?(?:\s+\d+/\d+)?\s+", "", street_part)
-    return normalize_street_name(street_part) if street_part else None
+    m = re.search(r"\n[ \t]*/[ \t]*(\d+)[ \t]*\n", body_text)
+    return int(m.group(1)) if m else None
+
+
+def _collect_pages(page: Page, first_body: str) -> tuple[str, Optional[str]]:
+    """Text of every page, plus why it is incomplete (None when all were read)."""
+    total = _viewer_page_count(first_body)
+    if total is None:
+        return first_body, "the viewer showed no page count"
+    if total > settings.laserfiche_report_max_pages:
+        return first_body, f"report has {total} pages, over the {settings.laserfiche_report_max_pages}-page limit"
+    bodies = [first_body]
+    for _ in range(2, total + 1):
+        try:
+            next_btn = page.query_selector('[aria-label*="next" i], [title*="next" i]')
+            if not (next_btn and next_btn.is_visible()):
+                break
+            next_btn.click()
+            page.wait_for_timeout(settings.laserfiche_report_page_wait_ms)
+            bodies.append(page.inner_text("body"))
+        except Exception:
+            break
+    if len(bodies) < total:
+        return "\n".join(bodies), f"only {len(bodies)} of {total} pages could be read"
+    return "\n".join(bodies), None
 
 
 def _parse_report(page: Page, doc_id: str) -> Optional[dict]:
     """Open a Laserfiche document in plain-text mode and parse PFAS data.
 
     Returns None if the plain-text view could not be opened. Otherwise
-    returns the dict produced by _parse_report_text.
+    returns the dict produced by _parse_report_text, with hold_reason set if
+    not every page could be read. Raises ReportBlocked on the bot check.
 
     This function does only the Playwright-driven work of fetching the
     plain-text content from Laserfiche. All parsing logic lives in
     _parse_report_text, which is a pure function over a string and
     therefore testable without a browser.
     """
-    page.goto(_doc_url(doc_id))
+    response = page.goto(_doc_url(doc_id))
     page.wait_for_load_state("networkidle")
+    if _is_blocked(page, response):
+        raise ReportBlocked(f"bot check on document {doc_id}")
     page.wait_for_timeout(2000)
 
     # Click "Plain Text" link
@@ -480,31 +495,13 @@ def _parse_report(page: Page, doc_id: str) -> Optional[dict]:
     if not clicked:
         return None
 
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(settings.laserfiche_report_page_wait_ms)
 
-    # Detect total pages
-    body_text = page.inner_text("body")
-    total_pages = 1
-    page_match = re.search(r"Page\s+\d+\s+of\s+(\d+)", body_text)
-    if page_match:
-        total_pages = int(page_match.group(1))
-
-    # Collect text from all pages
-    all_content = body_text
-    for _ in range(2, total_pages + 1):
-        try:
-            next_btn = page.query_selector('[aria-label*="next" i], [title*="next" i]')
-            if next_btn and next_btn.is_visible():
-                next_btn.click()
-                page.wait_for_timeout(1000)
-                all_content += "\n" + page.inner_text("body")
-            else:
-                break
-        except Exception:
-            break
-
-    content = _strip_ui_chrome(all_content)
-    return _parse_report_text(content)
+    all_content, incomplete = _collect_pages(page, page.inner_text("body"))
+    parsed = _parse_report_text(_strip_ui_chrome(all_content))
+    if incomplete:
+        parsed["pfas6"], parsed["hold_reason"] = None, incomplete
+    return parsed
 
 
 def _parse_report_text(content: str) -> dict:
@@ -525,6 +522,7 @@ def _parse_report_text(content: str) -> dict:
         "sample_address": None,
         "compounds": {},
         "j_qualifier_present": False,
+        "hold_reason": None,
     }
 
     # Detect form type up-front. The MassDEP DW Program form has a different
@@ -535,41 +533,6 @@ def _parse_report_text(content: str) -> dict:
         re.search(r"Drinking Water Program|PWS INFORMATION", content, re.IGNORECASE)
     )
 
-    # Extract PFAS6 value
-    if is_dw_program:
-        # DW Program form: PFAS6 line is "...) =<MCL><VALUE>" — MCL and
-        # VALUE are concatenated without a separator (e.g. "=2043.0" means
-        # MCL 20 + value 43.0). Anchor on the literal MCL to skip past it
-        # and capture VALUE cleanly. The previous fallback regex
-        # `PFAS6[^=]+=\d+(ND|[\d.]+)` greedily consumed both numbers and
-        # captured only ".0" — see Bug #4 in BUILD_NOTES.
-        mcl_pattern = _mcl_regex_pattern()
-        pfas6_match = re.search(
-            rf"PFAS6[^=]+={mcl_pattern}(ND|\d+(?:\.\d+)?)",
-            content,
-            re.IGNORECASE | re.DOTALL,
-        )
-        if pfas6_match:
-            val = pfas6_match.group(1)
-            results["pfas6"] = 0.0 if val == "ND" else float(val)
-    else:
-        # Standard Barnstable lab format: "<VALUE> ng/L ... PFAS6"
-        pfas6_match = re.search(
-            r"([\d.]+|ND)\s+ng/L[^\n]*PFAS6", content, re.IGNORECASE
-        )
-        if pfas6_match:
-            val = pfas6_match.group(1)
-            results["pfas6"] = 0.0 if val == "ND" else float(val)
-        else:
-            # Older fallback for "PFAS6 ... = <MCL><VALUE>" forms that don't
-            # match is_dw_program detection but use the same "=" syntax.
-            pfas6_match = re.search(
-                r"PFAS6[^=]+=\d+(ND|[\d.]+)", content, re.IGNORECASE
-            )
-            if pfas6_match:
-                val = pfas6_match.group(1)
-                results["pfas6"] = 0.0 if val == "ND" else float(val)
-
     # Extract all 18 compounds
     for short_name, long_name, _in_pfas6 in PFAS_COMPOUNDS:
         value = _extract_compound_value(
@@ -577,31 +540,20 @@ def _parse_report_text(content: str) -> dict:
         )
         results["compounds"][short_name] = value
 
-    # Check for J-qualified values
-    if re.search(r"\d+\.?\d*\s+J\s+ng/L", content, re.IGNORECASE):
-        results["j_qualifier_present"] = True
+    layout = layout_compounds(content)
+    if layout is not None:
+        results["compounds"] = layout
 
-    # Recompute PFAS6 from regulated compounds when:
-    #   (a) the directly-extracted value is None (no PFAS6 line found), OR
-    #   (b) the value is 0 but individual compounds show detections — this
-    #       happens with labs that follow the regulatory exclusion convention
-    #       and report PFAS6 as ND when all detections are J-qualified below
-    #       the reporting limit. We still want subscribers to see those
-    #       trace detections, so we override with the calculated sum and
-    #       rely on `j_qualifier_present` being surfaced downstream
-    #       (popup/alert/notification) so the J-qualified nature is clear.
-    pfas6_compounds = [
-        results["compounds"].get(name)
-        for name, _, in_pfas6 in PFAS_COMPOUNDS
-        if in_pfas6
-    ]
-    nonzero_compounds = [v for v in pfas6_compounds if v is not None and v > 0]
-    needs_recompute = (
-        results["pfas6"] is None
-        or (results["pfas6"] == 0 and nonzero_compounds)
-    )
-    if needs_recompute and any(v is not None for v in pfas6_compounds):
-        results["pfas6"] = sum(v or 0.0 for v in pfas6_compounds)
+    # D-10: the total is the one the lab printed, never our own sum. Anything
+    # unclear comes back as None with a reason, and is held for hand entry.
+    total, hold_reason = certified_total(content)
+    if total is not None and contradicts_nd(total, results["compounds"]):
+        total, hold_reason = None, HOLD_ND_CONTRADICTED
+    results["pfas6"], results["hold_reason"] = total, hold_reason
+    # D-10: the J flag now means "ND total with trace PFAS6 amounts", the case the
+    # map's popup note describes (MassDEP forms print J in a column we don't read,
+    # so it is taken from the values themselves).
+    results["j_qualifier_present"] = trace_below_limit(total, results["compounds"])
 
     # Pass/fail
     content_lower = content.lower()
@@ -843,6 +795,7 @@ def run_laserfiche_scraper(
         "errors": [],
         "failed_folders": [],
         "short_folders": [],
+        "held_reports": 0,
         "catchup": catchup,
     }
 
@@ -945,6 +898,13 @@ def run_laserfiche_scraper(
             run.parse_errors = stats["parse_errors"]
             db.commit()
 
+    # D-10: tell the operator about held reports, however the run ended
+    try:
+        with SessionLocal() as db:
+            send_held_alert(db)
+    except Exception:
+        logger.exception("Held-report alert failed (reports are listed in /admin)")
+
     # Send notifications if the run succeeded and found new results
     if final_status in NOTIFIABLE_RUN_STATUSES and stats["new_docs_parsed"] > 0:
         try:
@@ -961,6 +921,7 @@ def run_laserfiche_scraper(
         "new_docs_found": stats["new_docs_found"],
         "new_docs_parsed": stats["new_docs_parsed"],
         "parse_errors": stats["parse_errors"],
+        "held_reports": stats["held_reports"],
         "skipped_seen": stats["skipped_seen"],
         "errors": stats["errors"],
         "failed_folders": stats["failed_folders"],
@@ -1071,6 +1032,11 @@ def _process_document(
         if parsed is None:
             raise ValueError("Could not open plain-text mode")
 
+        # D-10: no certified total, no published result
+        if parsed["pfas6"] is None:
+            _hold(stats, doc_id, parsed["hold_reason"], actual_map_number, parcel_number, date_str, parsed)
+            return
+
         # Determine sample date
         sample_date = None
         if date_str:
@@ -1089,8 +1055,7 @@ def _process_document(
                 return None  # ND = null in DB
             return Decimal(str(val))
 
-        pfas6_raw = parsed.get("pfas6")
-        pfas6_sum = Decimal(str(pfas6_raw)) if pfas6_raw is not None else Decimal("0")
+        pfas6_sum = Decimal(str(parsed["pfas6"]))
 
         result_status = classify_result_status(float(pfas6_sum))
 
@@ -1132,13 +1097,35 @@ def _process_document(
             float(pfas6_sum), result_status, neighborhood,
         )
 
-    except Exception as e:
-        logger.error("      Parse error for doc %s: %s", doc_id, e, exc_info=True)
+    except ReportBlocked:
+        # Not the report's fault: forget it so the next run reads it again.
+        logger.error("      Bot check on doc %s; will retry next run", doc_id)
         with SessionLocal() as db:
-            seen = db.query(SeenDocument).filter_by(doc_key=doc_id).first()
-            if seen:
-                seen.parse_status = "error"
-                seen.error_message = str(e)[:2000]
+            db.query(SeenDocument).filter_by(doc_key=doc_id).delete()
             db.commit()
         stats["parse_errors"] += 1
+        stats["errors"].append({"doc_id": doc_id, "error": "bot check"})
+        # Coverage is incomplete: the run ends "degraded" and alerts (D-2)
+        stats["failed_folders"].append({"name": f"report {doc_id} (bot check)", "id": doc_id})
+
+    except Exception as e:
+        logger.error("      Parse error for doc %s: %s", doc_id, e, exc_info=True)
+        stats["parse_errors"] += 1
         stats["errors"].append({"doc_id": doc_id, "error": str(e)})
+        _hold(stats, doc_id, f"report could not be read ({type(e).__name__})",
+              actual_map_number, parcel_number, date_str, {})
+
+
+def _hold(stats, doc_id, reason, map_number, parcel_number, date_str, parsed):
+    """Record a report for hand entry in /admin instead of publishing it."""
+    sample_date = _parse_date(date_str or parsed.get("sample_date") or "")
+    with SessionLocal() as db:
+        hold_report(
+            db, doc_id, reason,
+            map_number=map_number,
+            parcel_number=parcel_number,
+            sample_date=sample_date.date().isoformat() if sample_date else None,
+            street_name=_extract_street_name(parsed.get("sample_address")),
+        )
+    stats["held_reports"] = stats.get("held_reports", 0) + 1
+    logger.warning("      HELD for hand entry: doc %s (%s)", doc_id, reason)

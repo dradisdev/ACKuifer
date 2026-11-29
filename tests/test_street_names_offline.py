@@ -130,13 +130,16 @@ pochick = {k.lower(): v for k, v in _config_constant("STREET_NAME_CORRECTIONS").
 check("2 no correction maps one Pochick onto the other",
       not any("pochick" in k or "pochick" in v.lower() for k, v in pochick.items()))
 
-# 3. Crawler extraction (function body taken from the real file)
-src = (ROOT / "app/scrapers/laserfiche.py").read_text()
+# 3. Crawler extraction (function body taken from the real file; the crawler and
+# the /admin entry form both use it, D-10)
+src = (ROOT / "app/geo/street_names.py").read_text()
 fn = next(n for n in ast.parse(src).body
-          if isinstance(n, ast.FunctionDef) and n.name == "_extract_street_name")
+          if isinstance(n, ast.FunctionDef) and n.name == "street_from_address")
 ns = {"re": re, "Optional": __import__("typing").Optional, "normalize_street_name": norm}
-exec(compile(ast.Module([fn], []), "laserfiche.py", "exec"), ns)
-extract = ns["_extract_street_name"]
+exec(compile(ast.Module([fn], []), "street_names.py", "exec"), ns)
+extract = ns["street_from_address"]
+check("3 the crawler uses it",
+      "return street_from_address(address)" in (ROOT / "app/scrapers/laserfiche.py").read_text())
 eq("3 house number dropped, suffix spelled out", extract("12 Sesachacha RD, Nantucket, MA"), "Sesachacha Road")
 eq("3 number with letter", extract("30R Polpis Rd, Nantucket"), "Polpis Road")
 eq("3 number with fraction", extract("12 1/2 Skyline Drive, Nantucket"), "Skyline Drive")

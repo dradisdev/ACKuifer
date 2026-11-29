@@ -82,7 +82,7 @@ def _no_db():
 
 _mod("app")
 _mod("app.config", PRIVACY_PATH="/privacy", DIGEST_UTM_PARAMS={"utm_source": "digest"}, MCL=20.0, SMS_THRESHOLD=16.0, RETEST_WINDOW_DAYS=60,
-     OLDER_REPORT_LABEL=LABEL, OLDER_REPORT_SHORT=SHORT,
+     OLDER_REPORT_LABEL=LABEL, OLDER_REPORT_SHORT=SHORT, TRACE_NOTE=_config_constant("TRACE_NOTE"),
      OLDER_REPORT_MIN_AGE_DAYS=MIN_AGE, STREET_SUFFIXES=_config_constant("STREET_SUFFIXES"),
      STREET_NAME_CORRECTIONS=_config_constant("STREET_NAME_CORRECTIONS"),
      STREET_NAME_DISPLAY_CORRECTIONS=_config_constant("STREET_NAME_DISPLAY_CORRECTIONS"),
@@ -190,6 +190,23 @@ check("2b map API has no label fields",
       all("older_report" not in r and "older_report_label" not in r for r in api_rows))
 tpl = (ROOT / "app/templates/map.html").read_text()
 check("2c popup template has no label", "older_report" not in tpl and "popup-older" not in tpl)
+
+# 2d. D-10: the trace note goes only on a Non-detect whose report lists trace PFAS6 amounts
+TRACE = _config_constant("TRACE_NOTE")
+nd_trace = LF(30, "Trace Way", 10, pfas6=0.0, status="NON-DETECT"); nd_trace.j_qualifier_present = True
+nd_plain = LF(31, "Clean Way", 10, pfas6=0.0, status="NON-DETECT")
+det_j = LF(32, "Detect Way", 10, pfas6=5.0, status="DETECT"); det_j.j_qualifier_present = True
+class TraceDB(FakeDB):
+    def query(self, model):
+        return FakeQuery({PfasResult: [nd_trace, nd_plain, det_j], SourceDiscoveryResult: [SD()]}.get(model, []))
+notes = {r["street_name"] or r["source"]: r["trace_note"] for r in api.get_results(
+    neighborhood=None, status=None, days=None, db=TraceDB())}
+check("2d trace note on a Non-detect with trace amounts", TRACE in notes.values()
+      and sum(v == TRACE for v in notes.values()) == 1, notes)
+check("2e no note on a plain Non-detect, a Detect or MassDEP",
+      sum(v is None for v in notes.values()) == 3, notes)
+check("2f note wording", TRACE == "Trace amounts below the reporting limit.")
+check("2g popup shows the API's note", "r.trace_note" in tpl and "popup-note" in tpl)
 
 # 3. Digest email
 old, new = LF(20, "Old Road", 120, catchup_flag=False), LF(21, "New Lane", 30, catchup_flag=True)

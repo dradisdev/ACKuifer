@@ -40,6 +40,8 @@ TRANSACTIONAL: each record is committed in its own transaction. A mid-run
 failure on one record doesn't roll back records already committed.
 """
 
+raise SystemExit("RETIRED (D-10, 2026-11-29): it rewrites PFAS6 from the compounds, which D-10 forbids (publish only the lab's certified total); use scripts/d10_correct.py. Not run.")
+
 import argparse
 import csv
 import sys
