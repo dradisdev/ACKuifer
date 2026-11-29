@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import OLDER_REPORT_LABEL, OLDER_REPORT_MIN_AGE_DAYS, RETEST_WINDOW_DAYS
+from app.config import OLDER_REPORT_LABEL, OLDER_REPORT_MIN_AGE_DAYS, RETEST_WINDOW_DAYS, TRACE_NOTE
 from app.database import get_db, SessionLocal
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.site_config import SiteConfig
@@ -283,6 +283,8 @@ def get_results(
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,
             "source_doc_url": doc_url,
             "j_qualifier_present": bool(r.j_qualifier_present),
+            # D-10: popup note on a Non-detect with trace PFAS6 amounts
+            "trace_note": TRACE_NOTE if r.j_qualifier_present and r.result_status == "NON-DETECT" else None,
             "is_retest": False,
             "retest_group_id": None,
         })
@@ -317,6 +319,7 @@ def get_results(
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,
             "source_doc_url": base_url,
             "j_qualifier_present": False,  # MassDEP records don't carry this flag
+            "trace_note": None,
             "is_retest": False,
             "retest_group_id": None,
         })

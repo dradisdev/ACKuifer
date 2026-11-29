@@ -249,6 +249,10 @@ OLDER_REPORT_LABEL: str = (
 )
 OLDER_REPORT_SHORT: str = "Older report, newly added"
 
+# D-10: map popup note on a Non-detect (lab total ND) whose report lists one of
+# the six PFAS6 compounds as a trace (J) amount below the reporting limit.
+TRACE_NOTE: str = "Trace amounts below the reporting limit."
+
 # D-3 street names: a trailing abbreviated suffix is spelled out for display and
 # on new results (key: lower case, no trailing dot). Only the last word changes,
 # so a leading "St" (Saint) is never touched.

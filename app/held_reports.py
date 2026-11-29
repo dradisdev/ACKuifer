@@ -102,7 +102,7 @@ def publish_held(db, doc_id: str, total: float, sample_date, street_name, trace:
         street_name=street_name,
         sample_date=sample_date,
         pfas6_sum=Decimal(str(total)),
-        j_qualifier_present=trace,
+        j_qualifier_present=bool(trace) and total == 0,
         pass_fail="FAIL" if total > MCL else "PASS",
         result_status=classify_result_status(total),
         # When the crawler found it, so the new-subscriber cutoff (D-7) holds

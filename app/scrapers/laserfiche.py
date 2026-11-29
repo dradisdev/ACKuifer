@@ -32,6 +32,7 @@ from app.scrapers.report_totals import (
     certified_total,
     contradicts_nd,
     layout_compounds,
+    trace_below_limit,
 )
 
 logger = logging.getLogger(__name__)
@@ -539,10 +540,6 @@ def _parse_report_text(content: str) -> dict:
         )
         results["compounds"][short_name] = value
 
-    # Check for J-qualified values
-    if re.search(r"\d+\.?\d*\s+J\s+ng/L", content, re.IGNORECASE):
-        results["j_qualifier_present"] = True
-
     layout = layout_compounds(content)
     if layout is not None:
         results["compounds"] = layout
@@ -553,6 +550,10 @@ def _parse_report_text(content: str) -> dict:
     if total is not None and contradicts_nd(total, results["compounds"]):
         total, hold_reason = None, HOLD_ND_CONTRADICTED
     results["pfas6"], results["hold_reason"] = total, hold_reason
+    # D-10: the J flag now means "ND total with trace PFAS6 amounts", the case the
+    # map's popup note describes (MassDEP forms print J in a column we don't read,
+    # so it is taken from the values themselves).
+    results["j_qualifier_present"] = trace_below_limit(total, results["compounds"])
 
     # Pass/fail
     content_lower = content.lower()

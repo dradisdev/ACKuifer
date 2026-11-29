@@ -310,7 +310,7 @@
             <th>Street</th>
             <th>Date</th>
             <th>Status</th>
-            <th>J</th>
+            <th>Trace</th>
             <th>Stored</th>
             <th>Raw Sum</th>
             <th>Diff</th>
@@ -325,7 +325,7 @@
           <td>{{ d.r.street_name or '—' }}</td>
           <td>{{ d.r.sample_date.strftime('%Y-%m-%d') if d.r.sample_date else '' }}</td>
           <td>{{ d.r.result_status }}</td>
-          <td>{{ 'J' if d.r.j_qualifier_present else '' }}</td>
+          <td>{{ 'Trace' if d.r.j_qualifier_present else '' }}</td>
           <td class="mono">{{ d.r.pfas6_sum }}</td>
           <td class="mono">{{ d.comp_sum }}</td>
           <td class="mono">{{ '%+.2f' | format(d.diff | float) }}</td>

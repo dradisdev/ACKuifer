@@ -81,6 +81,19 @@ def contradicts_nd(total: float, compounds: dict) -> bool:
     )
 
 
+def trace_below_limit(total: Optional[float], compounds: dict) -> bool:
+    """A Non-detect total whose report still lists a PFAS6 compound as a trace amount.
+
+    The lab's total is ND, so any PFAS6 compound value it prints is a J value
+    below the reporting limit (contradicts_nd holds anything at or above it).
+    Other compounds don't count: the map shows PFAS6 only.
+    """
+    return total == 0 and any(
+        (compounds.get(name) or 0) > 0
+        for name, _, in_pfas6 in PFAS_COMPOUNDS if in_pfas6
+    )
+
+
 def layout_compounds(content: str) -> Optional[dict]:
     """Compound values for layouts the general extractor misreads, else None.
 

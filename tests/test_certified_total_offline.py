@@ -124,6 +124,19 @@ for name, text, reason in [
     check(f"held: {name}", total is None and (got or "").startswith(reason), f"got {total} {got}")
 
 
+# 2b. trace flag (drives the map's "Trace amounts below the reporting limit." note)
+PFBS_J = "0.894 J ng/L 2.00 0.602 1PERFLUOROBUTANESULFONIC ACID-PFBS\n"
+for name, text, expected in [
+    ("Barnstable ND with a PFAS6 J value", barnstable("ND", "1.64", " J"), True),
+    ("DEP form ND with a PFAS6 J value", dep_form("ND", "0.596", "J"), True),
+    ("plain ND", barnstable("ND"), False),
+    ("ND with a J value only outside PFAS6", barnstable("ND") + PFBS_J, False),
+    ("a detected total", barnstable("2.68", "2.68"), False),
+]:
+    got = parse(text)[2]["j_qualifier_present"]
+    check(f"trace flag: {name}", got is expected, f"got {got}")
+
+
 # 3. page reading, with a local page standing in for the portal viewer
 def viewer(pages, show_count=True):
     count = f"<div>/ {len(pages)}</div>" if show_count else ""
@@ -218,13 +231,15 @@ admin._is_authenticated = lambda request: True
 r = client.post("/admin/held/publish", data={"doc_id": "111", "total": "lots"}, follow_redirects=False)
 check("a bad total is refused", "held=invalid" in r.headers["location"], r.headers["location"])
 r = client.post("/admin/held/publish", follow_redirects=False,
-                data={"doc_id": "111", "total": "32.5", "sample_date": "2025-01-02", "street_name": "12 Example Rd"})
+                data={"doc_id": "111", "total": "32.5", "sample_date": "2025-01-02", "street_name": "12 Example Rd",
+                      "trace": "true"})
 with Session() as db:
     row = db.query(PfasResult).filter_by(laserfiche_doc_id=111).one()
     check("entered result has the lab's total and status",
           (float(row.pfas6_sum), row.result_status, row.pass_fail) == (32.5, "HIGH-DETECT", "FAIL"),
           f"{row.pfas6_sum} {row.result_status}")
     check("house number is dropped", row.street_name == "Example Road", row.street_name)
+    check("Trace is ignored on a total above ND", row.j_qualifier_present is False)
     check("entered result is not yet notified", row.notified_at is None and row.sample_date == date(2025, 1, 2))
     check("it leaves the queue", [h["doc_id"] for h in held_reports.list_held(db)] == ["222"])
 r = client.post("/admin/held/publish", data={"doc_id": "111", "total": "1"}, follow_redirects=False)
@@ -233,6 +248,12 @@ client.post("/admin/held/dismiss", data={"doc_id": "222"}, follow_redirects=Fals
 with Session() as db:
     check("a dismissed report leaves the queue unpublished",
           held_reports.list_held(db) == [] and db.query(PfasResult).count() == 1)
+with Session() as db:
+    held_reports.hold_report(db, "555", rt.HOLD_PACKAGED, map_number="1", parcel_number="2")
+    held_reports.publish_held(db, "555", 0.0, None, "Example Road", True)
+    row = db.query(PfasResult).filter_by(laserfiche_doc_id=555).one()
+    check("an ND entered with Trace carries the trace flag",
+          (row.result_status, row.j_qualifier_present) == ("NON-DETECT", True), f"{row.result_status} {row.j_qualifier_present}")
 
 page_html = admin.templates.env.get_template("admin.html")
 with Session() as db:
