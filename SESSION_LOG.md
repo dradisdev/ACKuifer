@@ -57,3 +57,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on staging; awaiting the second promotion, then the production check
 - 2026-11-29 — F-5: a click on a results-table row now moves the map once, however many times filters were changed
   Verified on staging; goes out with the second promotion
+- 2026-11-29 — D-11: paused — not started on a branch; MassDEP geocode backlog analysed read-only (flagged rows are unplaced and not public), and the /admin Keep button that would have published them at a stand-in point was removed
+  Resume: see "Resume here" under D-11 in FINISH_PLAN.md
