@@ -205,6 +205,11 @@ GEOCODE_STAND_IN_RADIUS_M: float = 25.0
 # A house-level point (address lookup or by hand) must lie within this distance of
 # a parcel on its own street, and in a neighborhood that street runs through.
 HOUSE_POINT_MAX_DISTANCE_M: float = 150.0
+# D-12: a lab writes a bare street name ("18 SEIKINNOW"); it matches a parcel-layer
+# street only as "<name> <one of these words>" and only when exactly one street fits
+# ("Bayberry" could be Bayberry Court or Bayberry Lane: listed, never guessed).
+STREET_TYPE_WORDS: tuple = ("Road", "Avenue", "Lane", "Drive", "Street", "Court", "Circle", "Place",
+                            "Terrace", "Boulevard", "Highway", "Way", "Path", "Trail")
 
 # D-10: seen_documents.parse_status for a report held for hand entry in /admin,
 # and for one the operator dismissed as having nothing to publish.

@@ -97,6 +97,13 @@ b = {"PFHpA": "7", "PFHxS": "ND", "PFOA": "ND", "PFNA": "ND", "PFOS": "ND", "PFD
 locs, held = lab.lab_locations([page("L5-01", "9 RAMOS", a), page("L5-01", "9 RAMOS", b)])
 check("held, not stored", locs == [] and held and "PFHpA" in held[0][1])
 
+print("6b. D-12: client ids the old parser dropped are kept")
+some = {"PFHpA": "20.1", "PFHxS": "40", "PFOA": "50", "PFNA": "ND", "PFOS": "21.94", "PFDA": "ND"}
+locs, _ = lab.lab_locations([page("L7-01", "18 SEIKINNOW", some), page("L7-02", "4 TOMS WAY_2", some),
+                             page("L7-03", "8 BAYBERRY-RL", some)])
+check("no road word, re-sample suffix and sample-point code all kept",
+      sorted(l["well_id"] for l in locs) == ["18 SEIKINNOW", "4 TOMS WAY_2", "8 BAYBERRY-RL"])
+
 print("7. medium")
 locs, _ = lab.lab_locations([page("L6-01", "VDT-4FG-1", blank, matrix="WATER")])
 check("WATER -> groundwater", locs[0]["medium"] == "groundwater")

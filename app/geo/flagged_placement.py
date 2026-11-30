@@ -27,6 +27,7 @@ from app.config import (
     GEOCODE_STAND_IN_POINT,
     GEOCODE_STAND_IN_RADIUS_M,
     HOUSE_POINT_MAX_DISTANCE_M,
+    STREET_TYPE_WORDS,
 )
 
 PLACE_STREET = "place_street"
@@ -54,6 +55,24 @@ class Decision:
 def street_key(name: str) -> str:
     """Compare street names ignoring case, apostrophes and spacing."""
     return re.sub(r"\s+", " ", name.replace("'", "").replace("’", "")).strip().upper()
+
+
+def find_street(written: str, streets: dict):
+    """(entry, None) for the parcel-layer street a written name means, else (None, why).
+
+    An exact match first; otherwise a bare name ("SEIKINNOW") matches "<name> <type
+    word>" (Seikinnow Place) only when exactly one street fits (D-12).
+    """
+    key = street_key(written)
+    if key in streets:
+        return streets[key], None
+    types = {w.upper() for w in STREET_TYPE_WORDS}
+    fits = [k for k in streets if k.startswith(key + " ") and k[len(key) + 1:] in types]
+    if len(fits) == 1:
+        return streets[fits[0]], None
+    if fits:
+        return None, f"street {written!r} could be {' or '.join(sorted(streets[k][0] for k in fits))}"
+    return None, f"street {written!r} is not in the parcel layer"
 
 
 def is_field_blank(sample_location: str) -> bool:
@@ -118,9 +137,9 @@ def decide(sample_location: str, medium: str, streets: dict, hood_fn: Callable,
     if not parsed:
         return Decision(LIST, "no house number and street in the location text")
     house, written = parsed
-    entry = streets.get(street_key(written))
+    entry, why = find_street(written, streets)
     if not entry:
-        return Decision(LIST, f"street {written!r} is not in the parcel layer", house=house)
+        return Decision(LIST, why, house=house)
     display, points = entry
     if not points:
         return Decision(LIST, f"no parcels on {display}", house=house, street=display)

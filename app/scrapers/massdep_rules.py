@@ -66,6 +66,15 @@ def has_trace(total: Optional[float], compounds: dict) -> bool:
     return not total and any((compounds.get(name) or 0) > 0 for name in PFAS6_NAMES)
 
 
+_SAMPLE_POINT = re.compile(r"[-_](?:FL|RL|[RFMC])$", re.I)
+
+
+def strip_sample_point(location: str) -> str:
+    """Drop a trailing sample-point code ("8 BAYBERRY-FL" -> "8 BAYBERRY"): F/FL
+    filtered, R/RL raw, M/C (D-12: so the map never shows "Bayberry-Fl")."""
+    return _SAMPLE_POINT.sub("", location or "").strip()
+
+
 def sample_key(location: str) -> str:
     """A location compared without medium suffix, punctuation, spacing or case."""
     s = _MEDIUM_SUFFIX.sub("", location or "")
