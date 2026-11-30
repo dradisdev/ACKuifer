@@ -242,8 +242,9 @@
     <div class="section">
       {% if geocode_queue %}
       <p class="help">
-        MassDEP sample locations the crawler could not place with confidence. <strong>Resolve</strong> saves the coordinates you type
-        (from the PDF's map); <strong>Keep</strong> accepts the current location; <strong>Hide</strong> removes the record from public display.
+        MassDEP samples the crawler could not place. They sit at a stand-in point in the middle of the island and are
+        <strong>not on the public map or in emails</strong> until resolved. <strong>Resolve</strong> saves the coordinates you type
+        (from the PDF's map) and publishes the result; <strong>Hide</strong> keeps it off the map for good (for example a field blank).
       </p>
       <div class="table-wrap">
       <table>
@@ -256,7 +257,6 @@
             <th>PFAS6</th>
             <th>Report</th>
             <th>Resolve</th>
-            <th></th>
             <th></th>
           </tr>
         </thead>
@@ -279,12 +279,6 @@
                 <input type="text" name="longitude" placeholder="Lng" style="width:90px;" required>
               </div>
               <button type="submit" class="btn btn-primary btn-sm">Resolve</button>
-            </form>
-          </td>
-          <td>
-            <form method="post" action="/admin/geocode-keep" onsubmit="return confirm('Keep the current location for record {{ r.id }}?');">
-              <input type="hidden" name="result_id" value="{{ r.id }}">
-              <button type="submit" class="btn btn-secondary btn-sm">Keep</button>
             </form>
           </td>
           <td>

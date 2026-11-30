@@ -81,8 +81,7 @@ MESSAGES = {
     "error-retry": ("ok", "Report {ref} will be read again on the next crawl."),
     "error-dismissed": ("ok", "Parse error for report {ref} dismissed."),
     "error-gone": ("error", "Not changed: that parse error is no longer in the queue."),
-    "geocode-resolved": ("ok", "Location saved for MassDEP record {ref}; it left the queue."),
-    "geocode-kept": ("ok", "MassDEP record {ref} keeps its current location; it left the queue."),
+    "geocode-resolved": ("ok", "Location saved for MassDEP record {ref}. It is now on the public map, and goes in the next digest if never emailed."),
     "geocode-invalid": ("error", "Not saved: latitude and longitude must be numbers on Nantucket "
                                  "(latitude about 41.2 to 41.45, longitude about -70.35 to -69.9)."),
     "override-saved": ("ok", "Report {ref}: total saved and status recomputed. No email was sent."),
@@ -372,20 +371,6 @@ def geocode_resolve(
     logger.info("Geocode resolved: SD result %d → (%s, %s) → %s",
                 result.id, lat, lng, result.neighborhood)
     return _done("geocode-resolved", "geocode-queue", result.id)
-
-
-@router.post("/geocode-keep")
-def geocode_keep(request: Request, result_id: str = Form(...), db: Session = Depends(get_db)):
-    """The current location is right (or good enough): take it out of the queue."""
-    if not _is_authenticated(request):
-        return RedirectResponse(url="/admin/login", status_code=303)
-    result, problem = _find_result(db, "massdep", result_id)
-    if problem:
-        return _done(problem, "geocode-queue", result_id)
-    result.geocode_review_needed = False
-    db.commit()
-    logger.info("Geocode kept as is: SD result %d", result.id)
-    return _done("geocode-kept", "geocode-queue", result.id)
 
 
 # --- Parse error queue ---
