@@ -46,9 +46,11 @@ def is_reserved_config_key(key: str) -> bool:
     """True for internal site_config keys that must not be operator-editable.
 
     These share the site_config table with editable content but are written
-    only by the monitor's dedup logic. The admin save-config form must skip them.
+    only by the monitor's dedup logic or by admin queue actions (accepted
+    discrepancies). The admin save-config form must skip them.
     """
-    return key.startswith(_DEDUP_KEY_PREFIX)
+    from app.config import DISCREPANCY_ACCEPTED_KEY_PREFIX
+    return key.startswith((_DEDUP_KEY_PREFIX, DISCREPANCY_ACCEPTED_KEY_PREFIX))
 
 
 def _as_aware_utc(dt: Optional[datetime]) -> Optional[datetime]:
