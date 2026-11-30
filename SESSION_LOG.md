@@ -59,3 +59,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on staging; goes out with the second promotion
 - 2026-11-29 — D-11: paused — not started on a branch; MassDEP geocode backlog analysed read-only (flagged rows are unplaced and not public), and the /admin Keep button that would have published them at a stand-in point was removed
   Resume: see "Resume here" under D-11 in FINISH_PLAN.md
+- 2026-11-30 — D-11: MassDEP results re-checked against the lab's own reports: totals now follow the lab (trace-only results show as Non-detect with a note, lab estimates are marked), duplicate and field-blank entries are hidden, missed addresses are placed by neighborhood-safe rules, and the scraper reads the lab pages directly
+  Verified on staging (restore rehearsed); production needs migration 006 and the correction at the second promotion
