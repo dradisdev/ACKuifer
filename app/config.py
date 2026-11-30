@@ -197,6 +197,15 @@ PFAS_COMPOUNDS = [
 # Lab minimum reporting limit (ppt). Smaller results are J-flagged estimates.
 PFAS_REPORTING_LIMIT: float = 2.0
 
+# D-11: placing MassDEP rows flagged for geocode review (app/geo/flagged_placement.py).
+# The stand-in point every unplaced row sits at (centroid_fallback); a placement
+# within GEOCODE_STAND_IN_RADIUS_M of it is refused.
+GEOCODE_STAND_IN_POINT: tuple = (41.2675, -70.0878)
+GEOCODE_STAND_IN_RADIUS_M: float = 25.0
+# A house-level point (address lookup or by hand) must lie within this distance of
+# a parcel on its own street, and in a neighborhood that street runs through.
+HOUSE_POINT_MAX_DISTANCE_M: float = 150.0
+
 # D-10: seen_documents.parse_status for a report held for hand entry in /admin,
 # and for one the operator dismissed as having nothing to publish.
 PARSE_STATUS_HELD: str = "held"
@@ -299,6 +308,10 @@ OLDER_REPORT_SHORT: str = "Older report, newly added"
 # D-10: map popup note on a Non-detect (lab total ND) whose report lists one of
 # the six PFAS6 compounds as a trace (J) amount below the reporting limit.
 TRACE_NOTE: str = "Trace amounts below the reporting limit."
+
+# D-11: map popup note on a result whose PFAS6 total includes a value the lab
+# flagged E (over the calibration range) and could not re-run (lab_estimate).
+LAB_ESTIMATE_NOTE: str = "Lab estimate. The actual value may be higher."
 
 # D-3 street names: a trailing abbreviated suffix is spelled out for display and
 # on new results (key: lower case, no trailing dot). Only the last word changes,

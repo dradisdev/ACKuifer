@@ -8,11 +8,18 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import OLDER_REPORT_LABEL, OLDER_REPORT_MIN_AGE_DAYS, RETEST_WINDOW_DAYS, TRACE_NOTE
+from app.config import (
+    LAB_ESTIMATE_NOTE,
+    OLDER_REPORT_LABEL,
+    OLDER_REPORT_MIN_AGE_DAYS,
+    RETEST_WINDOW_DAYS,
+    TRACE_NOTE,
+)
 from app.database import get_db, SessionLocal
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.site_config import SiteConfig
 from app.geo.parcel_lookup import lookup_parcel, parcel_street_name
+from app.scrapers.massdep_rules import has_trace
 from app.geo.street_names import normalize_street_name
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -99,6 +106,16 @@ def older_report_label(result) -> Optional[str]:
     if (found.date() - sampled).days <= OLDER_REPORT_MIN_AGE_DAYS:
         return None
     return OLDER_REPORT_LABEL.format(date=sampled.strftime("%b %d, %Y"))
+
+
+def _num_or_none(v):
+    return None if v is None else float(v)
+
+
+def _sd_compounds(r) -> dict:
+    """A MassDEP row's six PFAS6 compounds by name (D-11 trace note)."""
+    return {"PFOS": _num_or_none(r.pfos), "PFOA": _num_or_none(r.pfoa), "PFHxS": _num_or_none(r.pfhxs),
+            "PFNA": _num_or_none(r.pfna), "PFHpA": _num_or_none(r.pfhpa), "PFDA": _num_or_none(r.pfda)}
 
 
 def _clean_sd_street_name(sample_location: str) -> str:
@@ -285,6 +302,7 @@ def get_results(
             "j_qualifier_present": bool(r.j_qualifier_present),
             # D-10: popup note on a Non-detect with trace PFAS6 amounts
             "trace_note": TRACE_NOTE if r.j_qualifier_present and r.result_status == "NON-DETECT" else None,
+            "estimate_note": LAB_ESTIMATE_NOTE if r.lab_estimate else None,  # D-11
             "is_retest": False,
             "retest_group_id": None,
         })
@@ -319,7 +337,10 @@ def get_results(
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,
             "source_doc_url": base_url,
             "j_qualifier_present": False,  # MassDEP records don't carry this flag
-            "trace_note": None,
+            # D-11: a Non-detect total with a PFAS6 compound stored below the limit
+            "trace_note": TRACE_NOTE if r.result_status == "NON-DETECT" and has_trace(
+                _num_or_none(r.pfas6_sum), _sd_compounds(r)) else None,
+            "estimate_note": LAB_ESTIMATE_NOTE if r.lab_estimate else None,  # D-11
             "is_retest": False,
             "retest_group_id": None,
         })
