@@ -83,6 +83,7 @@ def _no_db():
 _mod("app")
 _mod("app.config", PRIVACY_PATH="/privacy", DIGEST_UTM_PARAMS={"utm_source": "digest"}, MCL=20.0, SMS_THRESHOLD=16.0, RETEST_WINDOW_DAYS=60,
      OLDER_REPORT_LABEL=LABEL, OLDER_REPORT_SHORT=SHORT, TRACE_NOTE=_config_constant("TRACE_NOTE"),
+     LAB_ESTIMATE_NOTE=_config_constant("LAB_ESTIMATE_NOTE"),
      OLDER_REPORT_MIN_AGE_DAYS=MIN_AGE, STREET_SUFFIXES=_config_constant("STREET_SUFFIXES"),
      STREET_NAME_CORRECTIONS=_config_constant("STREET_NAME_CORRECTIONS"),
      STREET_NAME_DISPLAY_CORRECTIONS=_config_constant("STREET_NAME_DISPLAY_CORRECTIONS"),
@@ -136,6 +137,7 @@ class LF:
         self.pfas6_sum = pfas6; self.result_status = status; self.neighborhood = "Polpis"
         self.map_number = "21"; self.parcel_number = "1"; self.parcel_override = None
         self.j_qualifier_present = False; self.hidden = False
+        self.lab_estimate = False  # D-11
 
 class SD:
     older_report = True  # must be ignored: MassDEP results are never labelled
@@ -144,6 +146,7 @@ class SD:
         self.sample_date = ago(2000); self.discovered_at = FOUND
         self.pfas6_sum = 25.0; self.result_status = "DETECT"
         self.neighborhood = "Polpis"; self.latitude = 41.3; self.longitude = -70.0
+        self.lab_estimate = False  # D-11
 
 def want(r):
     return LABEL.format(date=r.sample_date.strftime("%b %d, %Y"))
@@ -208,6 +211,18 @@ check("2e no note on a plain Non-detect, a Detect or MassDEP",
       sum(v is None for v in notes.values()) == 3, notes)
 check("2f note wording", TRACE == "Trace amounts below the reporting limit.")
 check("2g popup shows the API's note", "r.trace_note" in tpl and "popup-note" in tpl)
+
+# 2h. D-11: the lab-estimate note goes on any result with lab_estimate set, for both sources
+EST = _config_constant("LAB_ESTIMATE_NOTE")
+est_lf = LF(33, "Estimate Way", 10, pfas6=737.0, status="HAZARD"); est_lf.lab_estimate = True
+est_sd = SD(); est_sd.lab_estimate = True; est_sd.id = 8
+class EstimateDB(FakeDB):
+    def query(self, model):
+        return FakeQuery({PfasResult: [est_lf, nd_plain], SourceDiscoveryResult: [est_sd, SD()]}.get(model, []))
+est = [r["estimate_note"] for r in api.get_results(neighborhood=None, status=None, days=None, db=EstimateDB())]
+check("2h estimate note on both flagged results only", est.count(EST) == 2 and est.count(None) == 2, est)
+check("2i estimate note wording", EST == "Lab estimate. The actual value may be higher.")
+check("2j popup shows the estimate note", "r.estimate_note" in tpl)
 
 # 3. Digest email
 old, new = LF(20, "Old Road", 120, catchup_flag=False), LF(21, "New Lane", 30, catchup_flag=True)

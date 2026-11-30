@@ -35,7 +35,8 @@ from app.config import (
 )
 from app.database import SessionLocal
 from app.geo.island import on_nantucket
-from app.scrapers.massdep_rules import parse_result, pfas6_total, same_sample
+from app.scrapers.massdep_lab import has_lab_pages, lab_locations
+from app.scrapers.massdep_rules import PFAS6_NAMES, parse_result, pfas6_total, same_sample
 from app.geo.neighborhood import lookup_neighborhood
 from app.models.results import SourceDiscoveryResult
 from app.models.scraper import SeenDocument, ScrapeRun
@@ -555,8 +556,38 @@ def _parse_lab_cert(text: str, tables: list, pages_text: list) -> list[dict]:
     for block in page_blocks:
         _parse_lab_cert_block(block, locations_by_key)
 
-    locations = list(locations_by_key.values())
+    locations = [_finish_location(loc) for loc in locations_by_key.values()]
     return _dedup_locations(locations)
+
+
+def _take(compounds: dict, trace: set, e_values: dict, name: str, val, qualifier: str):
+    """Record one compound reading (D-11). The first non-E reading wins; J marks a
+    trace amount below the lab's reporting limit; E readings are kept aside."""
+    if val is None:
+        return
+    if "E" in qualifier:
+        e_values.setdefault(name, val)
+        return
+    if name not in compounds:
+        compounds[name] = val
+        if "J" in qualifier:
+            trace.add(name)
+
+
+def _finish_location(loc: dict) -> dict:
+    """Compute PFAS6 once every reading of a sample is in (D-11 rule).
+
+    An E value fills a compound no other reading reports, and marks the result
+    as a lab estimate. The total is the printed one, else the compounds the lab
+    reported without J (its own reporting limit)."""
+    loc.setdefault("trace", set())
+    for name, val in (loc.pop("e_values", None) or {}).items():
+        if loc["compounds"].get(name) is None:
+            loc["compounds"][name] = val
+            if name in PFAS6_NAMES and val:
+                loc["lab_estimate"] = True
+    loc["pfas6"] = pfas6_total(loc["compounds"], loc.get("printed"), loc.get("medium", ""), loc["trace"])
+    return loc
 
 
 def _split_into_sample_blocks(text: str, pages_text: list) -> list[str]:
@@ -663,21 +694,16 @@ def _parse_lab_cert_block(block: str, locations: dict):
     if medium is None:
         medium = "groundwater"
 
-    # Extract compound results (3 strategies)
-    compounds = {}
+    # Extract compound results (3 strategies). D-11: J values are kept as trace
+    # amounts (left out of the total); an E value is used only if no re-run
+    # reports that compound, and then the result is a lab estimate.
+    compounds, trace, e_values = {}, set(), {}
 
     # Strategy A: short-form "PFOS  5.2  ng/L"
     for cm in INDIVIDUAL_COMPOUND_PATTERN.finditer(block):
         qualifier = (cm.group(3) or "").upper()
-        if qualifier == "E":
-            # "E" = estimated, above calibration range.
-            # The lab re-runs these at higher dilution and reports
-            # a trustworthy value later in the PDF — skip this one.
-            continue
         name = _normalise_compound_name(cm.group(1))
-        val = _parse_number(cm.group(2))
-        if name not in compounds:
-            compounds[name] = val
+        _take(compounds, trace, e_values, name, _parse_number(cm.group(2)), qualifier)
 
     # Strategy B: full compound name "(ABBREV) value units"
     for line in block.split("\n"):
@@ -690,12 +716,8 @@ def _parse_lab_cert_block(block: str, locations: dict):
         )
         if pm:
             qualifier = (pm.group(3) or "").upper()
-            if qualifier == "E":
-                continue
             name = _normalise_compound_name(pm.group(1))
-            val = _parse_number(pm.group(2))
-            if name not in compounds:
-                compounds[name] = val
+            _take(compounds, trace, e_values, name, _parse_number(pm.group(2)), qualifier)
 
     # Strategy C: line-start short-form
     for line in block.split("\n"):
@@ -709,19 +731,14 @@ def _parse_lab_cert_block(block: str, locations: dict):
         )
         if lm:
             qualifier = (lm.group(3) or "").upper()
-            if qualifier == "E":
-                continue
             name = _normalise_compound_name(lm.group(1))
-            val = _parse_number(lm.group(2))
-            if name not in compounds:
-                compounds[name] = val
+            _take(compounds, trace, e_values, name, _parse_number(lm.group(2)), qualifier)
 
-    # PFAS6: the printed total, else only compounds at or above the limit (D-11)
+    # PFAS6 is computed once all blocks are read (_finish_location)
     pfas6_m = PFAS6_LINE_PATTERN.search(block)
     printed = _parse_number(pfas6_m.group(1)) if pfas6_m else None
-    pfas6 = pfas6_total(compounds, printed, medium)
 
-    if not compounds and pfas6 is None:
+    if not compounds and not e_values and printed is None:
         return
 
     # Merge into locations dict — merge-first (fill nulls only).
@@ -736,9 +753,12 @@ def _parse_lab_cert_block(block: str, locations: dict):
         for name, val in compounds.items():
             if val is not None and existing["compounds"].get(name) is None:
                 existing["compounds"][name] = val
-        # Fill pfas6 only if existing is missing
-        if pfas6 is not None and existing.get("pfas6") is None:
-            existing["pfas6"] = pfas6
+                if name in trace:
+                    existing["trace"].add(name)
+        for name, val in e_values.items():
+            existing["e_values"].setdefault(name, val)
+        if printed is not None and existing.get("printed") is None:
+            existing["printed"] = printed
         if sample_date and not existing.get("sample_date"):
             existing["sample_date"] = sample_date
     else:
@@ -747,8 +767,11 @@ def _parse_lab_cert_block(block: str, locations: dict):
             "medium": medium,
             "depth_ft": None,
             "sample_date": sample_date,
-            "pfas6": pfas6,
+            "pfas6": None,
+            "printed": printed,
             "compounds": compounds,
+            "trace": trace,
+            "e_values": e_values,
             "lat": None,
             "lng": None,
             "address": None,
@@ -816,13 +839,16 @@ def _dedup_locations(locations: list[dict]) -> list[dict]:
                     if val is not None and merged_compounds.get(name) is None:
                         merged_compounds[name] = val
             best["compounds"] = merged_compounds
-            # If the anchor has no pfas6, fill from the first
-            # non-null pfas6 in the subgroup.
+            # D-11: recompute from the merged readings (printed total first)
+            best["trace"] = set().union(*(l.get("trace") or set() for l in subgroup))
+            best["lab_estimate"] = any(l.get("lab_estimate") for l in subgroup)
+            if best.get("printed") is None:
+                best["printed"] = next((l["printed"] for l in subgroup if l.get("printed") is not None), None)
+            if best.get("printed") is not None or "trace" in best:
+                best["pfas6"] = pfas6_total(best["compounds"], best.get("printed"),
+                                            best.get("medium", ""), best["trace"])
             if best.get("pfas6") is None:
-                for loc in subgroup:
-                    if loc.get("pfas6") is not None:
-                        best["pfas6"] = loc["pfas6"]
-                        break
+                best["pfas6"] = next((l["pfas6"] for l in subgroup if l.get("pfas6") is not None), None)
             merged.append(best)
 
     return merged
@@ -883,6 +909,8 @@ def _parse_pace_lab_cert(text: str, pages_text: list) -> list[dict]:
                         "sample_date": meta.get("sample_date"),
                         "medium": meta.get("matrix", "groundwater"),
                         "compounds": {},
+                        "trace": set(),
+                        "e_values": {},
                         "lat": None,
                         "lng": None,
                     }
@@ -904,19 +932,15 @@ def _parse_pace_lab_cert(text: str, pages_text: list) -> list[dict]:
                 if not cm:
                     continue
                 qualifier = (cm.group(3) or "").upper()
-                if qualifier == "E":
-                    # Above calibration range — lab re-runs at
-                    # higher dilution; trust the re-run, not this.
-                    continue
                 full_name = cm.group(1)
                 val = _parse_number(cm.group(2))
                 abbrev_m = re.search(r'\(([A-Za-z0-9\-]+)\)', full_name)
                 if abbrev_m:
                     abbrev = _normalise_compound_name(abbrev_m.group(1))
-                    if abbrev in REGULATED:
-                        rec = samples.get(current_client_id)
-                        if rec and abbrev not in rec["compounds"]:
-                            rec["compounds"][abbrev] = val
+                    rec = samples.get(current_client_id)
+                    if abbrev in REGULATED and rec:
+                        # D-11: J = trace; E kept aside unless no re-run reports it
+                        _take(rec["compounds"], rec["trace"], rec["e_values"], abbrev, val, qualifier)
 
     if not samples:
         return []
@@ -924,16 +948,18 @@ def _parse_pace_lab_cert(text: str, pages_text: list) -> list[dict]:
     # Pass 3: compute PFAS6
     locations = []
     for cid, rec in sorted(samples.items()):
-        compounds = rec["compounds"]
-        pfas6 = pfas6_total(compounds, None, rec["medium"])  # D-11 rule
+        loc = _finish_location({"medium": rec["medium"], "compounds": rec["compounds"],
+                                "trace": rec["trace"], "e_values": rec["e_values"]})
 
         locations.append({
             "well_id": cid,
             "medium": rec["medium"],
             "depth_ft": None,
             "sample_date": rec["sample_date"],
-            "pfas6": pfas6,
-            "compounds": compounds,
+            "pfas6": loc["pfas6"],
+            "trace": loc["trace"],
+            "lab_estimate": loc.get("lab_estimate", False),
+            "compounds": rec["compounds"],
             "lat": rec["lat"],
             "lng": rec["lng"],
             "address": rec["address"],
@@ -1086,8 +1112,9 @@ def _parse_pfas_table(table: list) -> list[dict]:
                 else:
                     medium_val = "groundwater"
         medium = _normalise_medium(medium_val)
-        # D-11: the table's printed PFAS6, else only compounds at or above the limit
-        pfas6 = pfas6_total(compounds, _parse_number(cell("pfas6")), medium)
+        # D-11: the table's printed PFAS6, else the compounds without a J flag
+        trace = {name for name in compounds if re.search(r"\bJ\b", cell(name.lower()) or "", re.I)}
+        pfas6 = pfas6_total(compounds, _parse_number(cell("pfas6")), medium, trace)
 
         locations.append({
             "well_id": well_id,
@@ -1232,15 +1259,27 @@ def _parse_pdf(pdf_path: str) -> Optional[list[dict]]:
     if _is_admin_form(all_text):
         raise AdminFormSkip("BWSC administrative form — no sample data")
 
-    fmt = _detect_format(all_text)
-    logger.info("  Detected format: %s", fmt)
+    locations = None
+    if has_lab_pages(pages_text):
+        # D-11: the lab's own SAMPLE RESULTS pages (app/scrapers/massdep_lab.py)
+        locations, held = lab_locations(pages_text)
+        for client_id, reason in held:
+            logger.warning("  Held (not stored), %s: %s", client_id, reason)
+        for loc in locations:
+            if re.match(r"^\d+[A-Z]?\s+\D", loc["well_id"]):
+                loc["address"] = _parse_pace_client_id(loc["well_id"])["address"]
+        _attach_coordinates(locations, all_text)
+        logger.info("  Read %d samples from the lab's results pages (%d held)", len(locations), len(held))
 
-    if fmt == "pace_lab_cert":
-        locations = _parse_pace_lab_cert(all_text, pages_text)
-    elif fmt == "lab_cert":
-        locations = _parse_lab_cert(all_text, tables, pages_text)
-    else:
-        locations = _parse_field_report(all_text, tables)
+    if not locations:
+        fmt = _detect_format(all_text)
+        logger.info("  Detected format: %s", fmt)
+        if fmt == "pace_lab_cert":
+            locations = _parse_pace_lab_cert(all_text, pages_text)
+        elif fmt == "lab_cert":
+            locations = _parse_lab_cert(all_text, tables, pages_text)
+        else:
+            locations = _parse_field_report(all_text, tables)
 
     if not locations:
         return None
@@ -1797,6 +1836,7 @@ def _save_location(loc: dict, doc_url: str, stats: dict):
             **compound_fields,
             pfas6_sum=to_dec(loc.get("pfas6")),
             result_status=loc.get("status", "NON-DETECT"),
+            lab_estimate=bool(loc.get("lab_estimate")),  # D-11
             neighborhood=neighborhood,
             latitude=Decimal(str(geo["lat"])),
             longitude=Decimal(str(geo["lng"])),

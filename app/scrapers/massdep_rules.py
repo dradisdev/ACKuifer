@@ -1,9 +1,10 @@
 """D-11: MassDEP rules shared by the scraper and the review scripts. Pure functions.
 
 1. The PFAS6 total (the D-10 rule, operator 2026-11-30): the lab's printed total
-   where there is one; otherwise only the six compounds at or above the reporting
-   limit count, so a total made only of trace (J) values is a Non-detect, shown
-   with the trace note. A "<x" entry is a non-detect at limit x, never a result.
+   where there is one; otherwise only the six compounds at or above the lab's own
+   reporting limit count (values it reports without a J flag), so a total made
+   only of trace (J) values is a Non-detect, shown with the trace note. A "<x"
+   entry is a non-detect at limit x, never a result.
    Soil (ng/g, not on the map) has much lower limits, so its total stays the sum
    of the values the lab reported.
 2. Sample identity: the same sample (same PDF, location and sample date) is
@@ -39,16 +40,25 @@ def parse_result(raw) -> Optional[float]:
     return None
 
 
-def pfas6_total(compounds: dict, printed: Optional[float], medium: str) -> Optional[float]:
-    """The PFAS6 total to store: the printed total, else the reportable sum."""
+def pfas6_total(compounds: dict, printed: Optional[float], medium: str,
+                trace: Optional[set] = None) -> Optional[float]:
+    """The PFAS6 total to store.
+
+    The printed total wins. Otherwise, when the lab's qualifiers were read
+    (trace = the compounds it flagged J), every value it reported without J
+    counts: that is its own reporting limit (operator 2026-11-30). When they were
+    not read (trace is None), only values at or above PFAS_REPORTING_LIMIT count.
+    """
     if printed is not None:
         return printed
-    values = [compounds.get(name) for name in PFAS6_NAMES if compounds.get(name) is not None]
-    if not values:
+    present = {name: compounds[name] for name in PFAS6_NAMES if compounds.get(name) is not None}
+    if not present:
         return None
     if medium == "soil":
-        return round(sum(values), 3)
-    return float(reportable_sum(values))
+        return round(sum(present.values()), 3)
+    if trace is not None:
+        return round(sum(v for name, v in present.items() if v > 0 and name not in trace), 2)
+    return float(reportable_sum(present.values()))
 
 
 def has_trace(total: Optional[float], compounds: dict) -> bool:

@@ -357,6 +357,7 @@ function buildPopupHtml(r) {
       <span class="popup-value">${valueStr}</span>
       ${aboveMCL ? ' <span style="color:#e53e3e;font-weight:700;">Above MCL</span>' : ''}<br>
       ${r.trace_note ? `<span class="popup-note">${r.trace_note}</span><br>` : ''}
+      ${r.estimate_note ? `<span class="popup-note">${r.estimate_note}</span><br>` : ''}
       ${formatDate(r.sample_date)}<br>
       <span class="popup-source">${SOURCE_LABELS[r.source] || r.source}</span><br>
       ${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">View report</a>` : ''}

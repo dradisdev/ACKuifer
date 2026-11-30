@@ -8,7 +8,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import OLDER_REPORT_LABEL, OLDER_REPORT_MIN_AGE_DAYS, RETEST_WINDOW_DAYS, TRACE_NOTE
+from app.config import (
+    LAB_ESTIMATE_NOTE,
+    OLDER_REPORT_LABEL,
+    OLDER_REPORT_MIN_AGE_DAYS,
+    RETEST_WINDOW_DAYS,
+    TRACE_NOTE,
+)
 from app.database import get_db, SessionLocal
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.site_config import SiteConfig
@@ -296,6 +302,7 @@ def get_results(
             "j_qualifier_present": bool(r.j_qualifier_present),
             # D-10: popup note on a Non-detect with trace PFAS6 amounts
             "trace_note": TRACE_NOTE if r.j_qualifier_present and r.result_status == "NON-DETECT" else None,
+            "estimate_note": LAB_ESTIMATE_NOTE if r.lab_estimate else None,  # D-11
             "is_retest": False,
             "retest_group_id": None,
         })
@@ -333,6 +340,7 @@ def get_results(
             # D-11: a Non-detect total with a PFAS6 compound stored below the limit
             "trace_note": TRACE_NOTE if r.result_status == "NON-DETECT" and has_trace(
                 _num_or_none(r.pfas6_sum), _sd_compounds(r)) else None,
+            "estimate_note": LAB_ESTIMATE_NOTE if r.lab_estimate else None,  # D-11
             "is_retest": False,
             "retest_group_id": None,
         })

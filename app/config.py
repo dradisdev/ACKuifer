@@ -309,6 +309,10 @@ OLDER_REPORT_SHORT: str = "Older report, newly added"
 # the six PFAS6 compounds as a trace (J) amount below the reporting limit.
 TRACE_NOTE: str = "Trace amounts below the reporting limit."
 
+# D-11: map popup note on a result whose PFAS6 total includes a value the lab
+# flagged E (over the calibration range) and could not re-run (lab_estimate).
+LAB_ESTIMATE_NOTE: str = "Lab estimate. The actual value may be higher."
+
 # D-3 street names: a trailing abbreviated suffix is spelled out for display and
 # on new results (key: lower case, no trailing dot). Only the last word changes,
 # so a leading "St" (Saint) is never touched.
