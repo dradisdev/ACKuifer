@@ -197,6 +197,15 @@ PFAS_COMPOUNDS = [
 # Lab minimum reporting limit (ppt). Smaller results are J-flagged estimates.
 PFAS_REPORTING_LIMIT: float = 2.0
 
+# D-11: placing MassDEP rows flagged for geocode review (app/geo/flagged_placement.py).
+# The stand-in point every unplaced row sits at (centroid_fallback); a placement
+# within GEOCODE_STAND_IN_RADIUS_M of it is refused.
+GEOCODE_STAND_IN_POINT: tuple = (41.2675, -70.0878)
+GEOCODE_STAND_IN_RADIUS_M: float = 25.0
+# A house-level point (address lookup or by hand) must lie within this distance of
+# a parcel on its own street, and in a neighborhood that street runs through.
+HOUSE_POINT_MAX_DISTANCE_M: float = 150.0
+
 # D-10: seen_documents.parse_status for a report held for hand entry in /admin,
 # and for one the operator dismissed as having nothing to publish.
 PARSE_STATUS_HELD: str = "held"

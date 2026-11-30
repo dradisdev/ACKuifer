@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import analytics
 from app.config import NEIGHBORHOOD_VIEW_ZOOM, PRIVACY_PATH, SEARCH_HANDOFF_KEY, SEARCH_HANDOFF_MAX_AGE_MS, settings
+from app.geo.island import nominatim_viewbox
 from app.geo.neighborhood import lookup_neighborhood, neighborhood_view
 from app.geo.street_names import apply_search_corrections
 from app.routers.admin import _is_authenticated
@@ -24,8 +25,9 @@ analytics.register(templates)
 templates.env.globals["search_handoff_key"] = SEARCH_HANDOFF_KEY
 templates.env.globals["search_handoff_max_age_ms"] = SEARCH_HANDOFF_MAX_AGE_MS
 
-# Nantucket bounding box for Nominatim viewbox bias
-_NANTUCKET_VIEWBOX = "-70.30,41.22,-69.93,41.34"
+# Search only inside the island box (D-11: the old box stopped at 41.34 and
+# left out Wauwinet and Great Point).
+_NANTUCKET_VIEWBOX = nominatim_viewbox()
 
 
 def _nominatim_search(address: str) -> list:
