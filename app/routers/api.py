@@ -19,7 +19,7 @@ from app.database import get_db, SessionLocal
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.site_config import SiteConfig
 from app.geo.parcel_lookup import lookup_parcel, parcel_street_name
-from app.scrapers.massdep_rules import has_trace
+from app.scrapers.massdep_rules import has_trace, strip_sample_point
 from app.geo.street_names import normalize_street_name
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -151,6 +151,8 @@ def _clean_sd_street_name(sample_location: str) -> str:
 
     # 6. Strip well-unit suffixes like -3, -C-3, -R-3, -M-3
     s = re.sub(r"[-_][A-Z]?[-_]?\d+$", "", s).strip()
+    # 6b. D-12: strip a trailing sample-point code (-FL, -RL, -F, -R, _M, _C)
+    s = strip_sample_point(s)
 
     # 7. Strip house number prefix (e.g. "4 FULLING MILL" -> "FULLING MILL")
     m = re.match(r"^\d+[A-Z]?\s+(.+)$", s)

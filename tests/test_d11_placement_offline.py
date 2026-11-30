@@ -32,7 +32,8 @@ def _config_constant(name):
 
 
 cfg = types.ModuleType("app.config")
-for name in ("GEOCODE_STAND_IN_POINT", "GEOCODE_STAND_IN_RADIUS_M", "HOUSE_POINT_MAX_DISTANCE_M"):
+for name in ("GEOCODE_STAND_IN_POINT", "GEOCODE_STAND_IN_RADIUS_M", "HOUSE_POINT_MAX_DISTANCE_M",
+             "STREET_TYPE_WORDS"):
     setattr(cfg, name, _config_constant(name))
 sys.modules["app"] = types.ModuleType("app")
 sys.modules["app.config"] = cfg
@@ -122,6 +123,18 @@ d = fp.decide("1 MIDDLE ROAD", "drinking_water", STREETS, hood)
 check("street midpoint at the stand-in -> listed", d.action == fp.LIST and d.lat is None)
 check("distance sanity: ~111 m per 0.001 deg lat",
       110 < fp.distance_m((41.0, -70.0), (41.001, -70.0)) < 112)
+
+print("8. D-12: bare street names")
+BARE = {"SEIKINNOW PLACE": ("Seikinnow Place", WEST), "BAYBERRY COURT": ("Bayberry Court", WEST),
+        "BAYBERRY LANE": ("Bayberry Lane", WEST), "STURGIS PINE LANE": ("Sturgis Pine Lane", WEST)}
+d = fp.decide("18 SEIKINNOW", "drinking_water", BARE, hood)
+check("bare name with one fitting street is placed", d.action == fp.PLACE_STREET and d.street == "Seikinnow Place")
+d = fp.decide("10 BAYBERRY", "drinking_water", BARE, hood)
+check("ambiguous bare name listed with both candidates",
+      d.action == fp.LIST and "Bayberry Court or Bayberry Lane" in d.reason)
+d = fp.decide("6 STURGIS", "drinking_water", BARE, hood)
+check("a longer name is not a match (Sturgis is not Sturgis Pine Lane)", d.action == fp.LIST)
+check("exact name still wins", fp.find_street("Bayberry Lane", BARE)[0][0] == "Bayberry Lane")
 
 print(f"\n{passed} passed, {failed} failed")
 if failed:

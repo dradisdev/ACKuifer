@@ -111,6 +111,13 @@ check("another PDF is another sample",
 check("re-sample suffix kept apart", rules.sample_key("16 TOMS WAY-F_2") != rules.sample_key("16 TOMS WAY-F_3"))
 check("no PDF never matches", not rules.same_sample(None, "X", None, None, "X", None))
 
+print("4b. sample-point codes (D-12)")
+check("-FL dropped", rules.strip_sample_point("8 BAYBERRY-FL") == "8 BAYBERRY")
+check("-RL dropped", rules.strip_sample_point("8 BAYBERRY-RL") == "8 BAYBERRY")
+check("-R dropped", rules.strip_sample_point("14 TOM'S WAY-R") == "14 TOM'S WAY")
+check("a street name is left alone", rules.strip_sample_point("18 SEIKINNOW") == "18 SEIKINNOW")
+check("a well id is left alone", rules.strip_sample_point("VDT-4FG-3") == "VDT-4FG-3")
+
 print("5. island box")
 for label, lat, lng in (("Madaket, Massasoit Bridge Road", 41.27177, -70.18085),
                         ("Siasconset", 41.2630, -69.9640), ("Great Point", 41.3880, -70.0480),
