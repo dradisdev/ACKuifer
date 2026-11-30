@@ -61,3 +61,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Resume: see "Resume here" under D-11 in FINISH_PLAN.md
 - 2026-11-30 — D-11: MassDEP results re-checked against the lab's own reports: totals now follow the lab (trace-only results show as Non-detect with a note, lab estimates are marked), duplicate and field-blank entries are hidden, missed addresses are placed by neighborhood-safe rules, and the scraper reads the lab pages directly
   Verified on staging (restore rehearsed); production needs migration 006 and the correction at the second promotion
+- 2026-11-30 — D-12: MassDEP lab samples missing from the database are added by the D-11 rules (placed only when the neighborhood is certain, otherwise queued for review), the 2023 hidden results are corrected to the lab's values and shown, and Board of Health reports were checked for lab-estimate flags (none found)
+  Verified on staging (restore rehearsed); production run follows D-11's correction at the second promotion
