@@ -63,3 +63,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on staging (restore rehearsed); production needs migration 006 and the correction at the second promotion
 - 2026-11-30 — D-12: MassDEP lab samples missing from the database are added by the D-11 rules (placed only when the neighborhood is certain, otherwise queued for review), the 2023 hidden results are corrected to the lab's values and shown, and Board of Health reports were checked for lab-estimate flags (none found)
   Verified on staging (restore rehearsed); production run follows D-11's correction at the second promotion
+- 2026-11-30 — D-10: paused — production runbooks for Dec 7, the second promotion and launch written and reviewed; guard pre-flight updated for the new scripts; waiting on the Dec 1 crawl to re-check what it adds
+  Resume: see "Resume here" under D-10 in FINISH_PLAN.md
