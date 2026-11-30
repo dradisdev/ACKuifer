@@ -99,7 +99,7 @@ def todo_count(page):
 
 # --- login is still required ---
 check("the dashboard needs a login", client.get("/admin", follow_redirects=False).headers["location"] == "/admin/login")
-for path in ("/admin/parse-error", "/admin/geocode-keep", "/admin/discrepancy-accept"):
+for path in ("/admin/parse-error", "/admin/discrepancy-accept"):
     r = client.post(path, data={"doc_key": "800", "action": "dismiss", "result_id": "1"}, follow_redirects=False)
     check(f"{path} needs a login", r.headers["location"] == "/admin/login")
 admin._is_authenticated = lambda request: True
@@ -135,8 +135,11 @@ for lat, lng, why in [("abc", "-70.0", "not a number"), ("-70.0", "41.3", "swapp
                       ("nan", "-70.0", "nan"), ("51.3", "-70.0", "off the island")]:
     check(f"geocode: refused when {why}", post("/admin/geocode-resolve", {"result_id": "1", "latitude": lat, "longitude": lng})[0] == "geocode-invalid")
 check("geocode: Resolve", post("/admin/geocode-resolve", {"result_id": "1", "latitude": "41.30", "longitude": "-69.98"})[0] == "geocode-resolved")
-check("geocode: Keep", post("/admin/geocode-keep", {"result_id": "2"}) == ("geocode-kept", "geocode-queue", "2"))
-check("geocode: an unknown record is reported", post("/admin/geocode-keep", {"result_id": "99"})[0] == "not-found")
+check("geocode: Hide (stays off the map, leaves the queue)",
+      post("/admin/hide-result", {"result_id": "2", "source": "massdep", "redirect_anchor": "geocode-queue"})[:2] == ("hidden", "geocode-queue"))
+check("geocode: an unknown record is reported", post("/admin/geocode-resolve", {"result_id": "99", "latitude": "41.3", "longitude": "-70"})[0] == "not-found")
+check("geocode: there is no Keep (it would publish the stand-in point)",
+      client.post("/admin/geocode-keep", data={"result_id": "1"}, follow_redirects=False).status_code in (404, 405))
 check("geocode: a bad ID is reported", post("/admin/geocode-resolve", {"result_id": "x", "latitude": "41.3", "longitude": "-70"})[0] == "bad-id")
 with Session() as db:
     r1 = db.get(SourceDiscoveryResult, 1)
