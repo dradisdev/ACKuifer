@@ -22,6 +22,7 @@ settings.deadmans_short_run_ratio = 0.5
 settings.deadmans_duration_baseline_runs = 5
 settings.deadmans_duration_check_sources = ("laserfiche",)
 cfg.settings = settings
+cfg.DISCREPANCY_ACCEPTED_KEY_PREFIX = "discrepancy_accepted_"  # F-6
 sys.modules["app.config"] = cfg
 
 # app.models.scraper.ScrapeRun  (only attrs the code touches)
@@ -177,6 +178,7 @@ settings.deadmans_alerting_enabled = True
 # 5) reserved key guard
 assert health.is_reserved_config_key("deadmans_last_alert_laserfiche") is True
 assert health.is_reserved_config_key("homepage_intro") is False
+assert health.is_reserved_config_key("discrepancy_accepted_abc") is True  # F-6
 print("5 reserved-key guard: PASS")
 
 # --- D-2 coverage guard ---

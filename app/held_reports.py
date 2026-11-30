@@ -142,9 +142,12 @@ def publish_held(db, doc_id: str, total: float, sample_date, street_name, trace:
     return True
 
 
-def dismiss_held(db, doc_id: str) -> None:
+def dismiss_held(db, doc_id: str) -> bool:
+    """Take a held report out of the queue unpublished. False if it isn't held."""
     row = db.query(SeenDocument).filter_by(doc_key=doc_id, parse_status=PARSE_STATUS_HELD).first()
-    if row:
-        row.parse_status = PARSE_STATUS_DISMISSED
-        db.commit()
-        logger.info("Held report %s dismissed", doc_id)
+    if row is None:
+        return False
+    row.parse_status = PARSE_STATUS_DISMISSED
+    db.commit()
+    logger.info("Held report %s dismissed", doc_id)
+    return True

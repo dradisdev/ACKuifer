@@ -272,6 +272,18 @@ RETEST_WINDOW_DAYS: int = 60
 # vs raw-sum gaps above this are listed for review against the source PDF.
 DISCREPANCY_TOLERANCE_PPT: float = 0.05
 
+# F-6: a discrepancy the operator checked against the PDF and accepted as is.
+# Stored in site_config as <prefix><record id> = "<stored total>|<component sum>",
+# so the record comes back to the queue if either value changes. Not editable
+# through the content form (see monitoring.health.is_reserved_config_key).
+DISCREPANCY_ACCEPTED_KEY_PREFIX: str = "discrepancy_accepted_"
+
+# F-6: a coordinate typed in the geocode review queue must fall in this box
+# (Nantucket, Tuckernuck and Muskeget with a margin), which also catches a
+# swapped latitude and longitude.
+GEOCODE_LAT_RANGE: tuple = (41.2, 41.45)
+GEOCODE_LNG_RANGE: tuple = (-70.35, -69.9)
+
 # D-3b: a Laserfiche result is labelled "older report, newly added" in digest
 # emails and SMS (never on the map) when its sample date is more than this many
 # days before ACKuifer found it, whichever run found it. Production 2026-05..11:
