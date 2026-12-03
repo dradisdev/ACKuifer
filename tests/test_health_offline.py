@@ -21,6 +21,7 @@ settings.deadmans_alerting_enabled = True
 settings.deadmans_short_run_ratio = 0.5
 settings.deadmans_duration_baseline_runs = 5
 settings.deadmans_duration_check_sources = ("laserfiche",)
+settings.laserfiche_discovery = "folders"  # cases 7-8c: the folder walk
 cfg.settings = settings
 cfg.DISCREPANCY_ACCEPTED_KEY_PREFIX = "discrepancy_accepted_"  # F-6
 sys.modules["app.config"] = cfg
@@ -238,6 +239,22 @@ db._earlier = [run_of(5, now - timedelta(days=d), source="massdep") for d in ran
 st = health.compute_scraper_status(db, "massdep", now=now)
 assert st["healthy"] is True, "massdep duration varies; must not be checked"
 print("8c massdep exempt from duration check: PASS")
+
+# 8d) D-13: with search discovery, a short run is not a coverage signal -> silent;
+#     a degraded search run still alerts (case 6 covers "degraded" for any mode)
+settings.laserfiche_discovery = "search"
+db = FakeDB()
+db._next_run = run_of(0.5, now - timedelta(days=1))
+db._earlier = baseline(now)
+st = health.compute_scraper_status(db, "laserfiche", now=now)
+assert st["healthy"] is True and st["problem"] is None, f"search run length must not be judged, got {st}"
+db = FakeDB()
+db._next_run = FakeRun("laserfiche", "degraded", now - timedelta(days=1),
+                       error_message="1 short folder(s), 0 failed folder(s): portal search *PFAS* (600/653)")
+st = health.compute_scraper_status(db, "laserfiche", now=now)
+assert st["healthy"] is False and st["problem"] == "Last run degraded", st
+settings.laserfiche_discovery = "folders"
+print("8d search discovery: no duration verdict, degraded still alerts: PASS")
 
 # --- N-12: a failed alert must not be recorded as sent ---
 # 9) send_deadmans_alert returns False (stale key / Resend rejected) -> no
