@@ -25,6 +25,7 @@ Run: python3 tests/test_street_names_offline.py
 import ast
 import importlib.util
 import re
+import json
 import sys
 import types
 from pathlib import Path
@@ -217,6 +218,17 @@ for label, text in (("email", email), ("SMS", sms)):
           "normalize_street_name(strip_unit_designator(result.street_name))" in text
           and "normalize_street_name(_clean_sd_street_name(" in text)
 check("5 search applies corrections", "apply_search_corrections(address)" in mapr)
+
+# 7. D-14: a well label never lets a house number through, and labels alone show nothing
+for raw, want in (("#3 32 Squam Road", "Squam Road"), ("#2 32 Squam Road", "Squam Road"),
+                  ("#1 North Swift Rock Road", "North Swift Rock Road"), ("# 4 Polpis Rd", "Polpis Road"),
+                  ("#2", None), ("#12", None), ("12", None), ("30R", None), ("12 1/2", None),
+                  ("5th Way", "Fifth Way"), ("2nd Way", "Second Way"), ("4Fg.Geothrml", "4Fg.Geothrml")):
+    check(f"7 {raw!r} -> {want!r}", norm(raw) == want, norm(raw))
+check("7 no Town street starts with a digit or '#' (so stripping them is safe)",
+      not [v for v in json.load(open(ROOT / "data/parcel_streets.json")).values() if v[:1].isdigit() or v[:1] == "#"])
+check("7 map API falls back to the parcel street when the stored name was only a label",
+      "if not street_name:" in api and "parcel_street_name(resolved_map, resolved_parcel)" in api)
 
 print()
 if failures:

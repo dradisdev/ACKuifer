@@ -1,6 +1,11 @@
 """D-3: one standard spelling per street, for display and for new results.
 
 Mechanical rules only, no guessing:
+  - D-14: a leading well label and the house number after it are removed
+    ("#3 32 Squam Road" -> "Squam Road"; house numbers are never shown). No Town
+    street name starts with a digit or "#" (data/parcel_streets.json); ordinal
+    streets ("5th Way") are untouched. A name that is nothing but a label ("#2")
+    becomes None, so the caller falls back (parcel street or "Unknown location");
   - a leading fraction left over from a house number is removed
     ("1/2 Skyline Drive" -> "Skyline Drive"; house numbers are never shown);
   - a trailing parcel tag is removed ("Deer Run Rd M/P: 57-13.1" -> "Deer Run Road");
@@ -26,6 +31,10 @@ from typing import Optional
 from app.config import STREET_NAME_CORRECTIONS, STREET_NAME_DISPLAY_CORRECTIONS, STREET_SUFFIXES
 
 _LEADING_FRACTION = re.compile(r"^\d+/\d+\s+")
+_WELL_LABEL = re.compile(r"^(?:#\s*\d+[A-Za-z]?\b\s*)+")
+_HOUSE_NUMBER = re.compile(r"^\d+[A-Za-z]?(?:\s+\d+/\d+)?\s+")
+# Only labels, house numbers or fractions ("#2", "30R", "1/2"): nothing to show.
+_ONLY_NUMBER = re.compile(r"^[#\d\s/]+[A-Za-z]?$")
 _PARCEL_TAG = re.compile(r"\s+m\s*/\s*p\b.*$", re.I)
 _TRAILING_TOWN = re.compile(r",?\s+nantucket\b.*$", re.I)
 _TRAILING_PAREN = re.compile(r"(\s+\([^)]*\))$")
@@ -44,11 +53,14 @@ def normalize_street_name(name: Optional[str]) -> Optional[str]:
     if not name:
         return name
     s = " ".join(name.split())
+    s = _WELL_LABEL.sub("", s)
+    s = _HOUSE_NUMBER.sub("", s)
     s = _LEADING_FRACTION.sub("", s)
     s = _PARCEL_TAG.sub("", s).strip()
     s = _TRAILING_TOWN.sub("", s).strip()
-    if not s:
-        return name
+    if not s or _ONLY_NUMBER.match(s):
+        # Nothing left but a label or a number: never show it (D-14).
+        return None
 
     m = _TRAILING_PAREN.search(s)
     tail = m.group(1) if m else ""
