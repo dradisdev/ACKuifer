@@ -20,6 +20,10 @@ Folder-walk hierarchy per PRD Section 4.1:
 import json
 import logging
 import re
+import signal
+import threading
+import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional
@@ -597,6 +601,45 @@ class ReportBlocked(Exception):
     """The portal showed its bot check instead of the report."""
 
 
+class ReportTimeLimit(Exception):
+    """Reading one report took too long (D-13 backstop); the report is held."""
+
+
+def _check_deadline(deadline: Optional[float], step: str) -> None:
+    """Browser-side limit, checked between steps. Each Playwright call has its own
+    timeout; this bounds the sum."""
+    if deadline is not None and time.monotonic() > deadline:
+        raise ReportTimeLimit(
+            f"reading took over {settings.laserfiche_report_time_limit_s} s (stopped at {step})"
+        )
+
+
+@contextmanager
+def _text_parse_time_limit():
+    """Hard limit on pure-Python report parsing (a runaway regex, a stuck loop).
+
+    Uses SIGALRM, so it only arms in the main thread (the cron run); elsewhere
+    (the /admin button's thread) parsing runs without it. NEVER wrap a Playwright
+    call in this: interrupting one deadlocks the browser connection (tested
+    2026-12-02).
+    """
+    seconds = settings.laserfiche_report_parse_time_limit_s
+    if threading.current_thread() is not threading.main_thread() or not hasattr(signal, "setitimer"):
+        yield
+        return
+
+    def _on_alarm(signum, frame):
+        raise ReportTimeLimit(f"parsing the report text took over {seconds} s")
+
+    previous = signal.signal(signal.SIGALRM, _on_alarm)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def _viewer_page_count(body_text: str) -> Optional[int]:
     """The viewer toolbar's "/ N", which comes before the report text.
 
@@ -607,7 +650,7 @@ def _viewer_page_count(body_text: str) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
-def _collect_pages(page: Page, first_body: str) -> tuple[str, Optional[str]]:
+def _collect_pages(page: Page, first_body: str, deadline: Optional[float] = None) -> tuple[str, Optional[str]]:
     """Text of every page, plus why it is incomplete (None when all were read)."""
     total = _viewer_page_count(first_body)
     if total is None:
@@ -615,7 +658,8 @@ def _collect_pages(page: Page, first_body: str) -> tuple[str, Optional[str]]:
     if total > settings.laserfiche_report_max_pages:
         return first_body, f"report has {total} pages, over the {settings.laserfiche_report_max_pages}-page limit"
     bodies = [first_body]
-    for _ in range(2, total + 1):
+    for n in range(2, total + 1):
+        _check_deadline(deadline, f"page {n} of {total}")
         try:
             next_btn = page.query_selector('[aria-label*="next" i], [title*="next" i]')
             if not (next_btn and next_btn.is_visible()):
@@ -642,11 +686,13 @@ def _parse_report(page: Page, doc_id: str) -> Optional[dict]:
     _parse_report_text, which is a pure function over a string and
     therefore testable without a browser.
     """
+    deadline = time.monotonic() + settings.laserfiche_report_time_limit_s
     response = page.goto(_doc_url(doc_id))
     page.wait_for_load_state("networkidle")
     if _is_blocked(page, response):
         raise ReportBlocked(f"bot check on document {doc_id}")
     page.wait_for_timeout(2000)
+    _check_deadline(deadline, "opening the report")
 
     # Click "Plain Text" link
     clicked = False
@@ -662,6 +708,7 @@ def _parse_report(page: Page, doc_id: str) -> Optional[dict]:
 
     if not clicked:
         for link in page.query_selector_all("a, button"):
+            _check_deadline(deadline, "finding the plain-text link")
             try:
                 if "plain" in link.inner_text().lower():
                     link.click()
@@ -675,8 +722,9 @@ def _parse_report(page: Page, doc_id: str) -> Optional[dict]:
 
     page.wait_for_timeout(settings.laserfiche_report_page_wait_ms)
 
-    all_content, incomplete = _collect_pages(page, page.inner_text("body"))
-    parsed = _parse_report_text(_strip_ui_chrome(all_content))
+    all_content, incomplete = _collect_pages(page, page.inner_text("body"), deadline)
+    with _text_parse_time_limit():
+        parsed = _parse_report_text(_strip_ui_chrome(all_content))
     if incomplete:
         parsed["pfas6"], parsed["hold_reason"] = None, incomplete
     return parsed
@@ -1287,6 +1335,12 @@ def _process_document(
             "      Parsed: PFAS6=%.1f status=%s neighborhood=%s",
             float(pfas6_sum), result_status, neighborhood,
         )
+
+    except ReportTimeLimit as e:
+        # D-13 backstop: an odd document must not stall the run. Hold it.
+        logger.error("      Time limit on doc %s: %s", doc_id, e)
+        stats["errors"].append({"doc_id": doc_id, "error": str(e)})
+        _hold(stats, doc_id, str(e), actual_map_number, parcel_number, date_str, {})
 
     except ReportBlocked:
         # Not the report's fault: forget it so the next run reads it again.
