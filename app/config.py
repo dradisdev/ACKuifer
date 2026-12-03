@@ -271,6 +271,26 @@ REPORT_LINK_NOTE: str = "Public record. Please respect owners' privacy."
 # F-2: /api/results drops these: they identify a property, and the map doesn't use them.
 FEED_PRIVATE_FIELDS: tuple = ("map_number", "parcel_number")
 
+# F-8: "Helpful resources" on the About PFAS page (/pfas-info), operator-approved
+# 2026-12-03. Each opens in a new tab. Links checked live 2026-12-03.
+ABOUT_PFAS_RESOURCES: tuple = (
+    {"label": "Town of Nantucket PFAS page",
+     "note": "Updates, testing guidelines and Town project reports",
+     "url": "https://www.nantucket-ma.gov/1574/PFAS"},
+    {"label": "PFAS in Drinking Water: Home Filtration Information",
+     "note": "Town of Nantucket",
+     "url": "https://www.nantucket-ma.gov/3827/PFAS-in-Drinking-Water-Home-Filtration"},
+    {"label": "Well Testing & Sampling",
+     "note": "Town of Nantucket: requirements, including testing before a property sale",
+     "url": "https://www.nantucket-ma.gov/3079/Well-Testing-Sampling"},
+    {"label": "ACK-PFAS.com",
+     "note": "Nantucket Memorial Airport",
+     "url": "https://www.ack-pfas.com/"},
+    {"label": "PFAS in Private Well Drinking Water FAQ",
+     "note": "MassDEP",
+     "url": "https://www.mass.gov/info-details/pfas-in-private-well-drinking-water-supplies-faq"},
+)
+
 # F-2: homepage mini-map. Frames the whole island, Smith Point to Great Point and Sconset.
 HOME_MAP_BOUNDS: list = [[-70.245, 41.235], [-69.955, 41.392]]
 HOME_MAP_PADDING_PX: int = 10

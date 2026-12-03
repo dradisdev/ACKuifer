@@ -547,34 +547,6 @@
           <textarea id="water_warning_text" name="water_warning_text">{{ config_map.get('water_warning_text', 'Private well owners: ACKuifer monitors the Town of Nantucket Well Testing Program and the MassDEP Source Discovery Program. If you are on municipal water (Wannacomet Water), these results may not apply to you.') }}</textarea>
         </div>
 
-        <h3 style="margin-top:1.2rem;">PFAS Info Page — Get Tested (Nantucket)</h3>
-        {% for i in range(1, 4) %}
-        <div class="form-row" style="display:grid;grid-template-columns:1fr 2fr;gap:0.5rem;">
-          <div>
-            <label>Link {{ i }} label</label>
-            <input type="text" name="pfas_info_tested_label_{{ i }}" value="{{ config_map.get('pfas_info_tested_label_' ~ i, '') }}">
-          </div>
-          <div>
-            <label>URL</label>
-            <input type="url" name="pfas_info_tested_url_{{ i }}" value="{{ config_map.get('pfas_info_tested_url_' ~ i, '') }}">
-          </div>
-        </div>
-        {% endfor %}
-
-        <h3 style="margin-top:1.2rem;">PFAS Info Page — Understand Your Results (MassDEP)</h3>
-        {% for i in range(1, 4) %}
-        <div class="form-row" style="display:grid;grid-template-columns:1fr 2fr;gap:0.5rem;">
-          <div>
-            <label>Link {{ i }} label</label>
-            <input type="text" name="pfas_info_results_label_{{ i }}" value="{{ config_map.get('pfas_info_results_label_' ~ i, '') }}">
-          </div>
-          <div>
-            <label>URL</label>
-            <input type="url" name="pfas_info_results_url_{{ i }}" value="{{ config_map.get('pfas_info_results_url_' ~ i, '') }}">
-          </div>
-        </div>
-        {% endfor %}
-
         <h3 style="margin-top:1.2rem;">Email Digest Settings</h3>
         <div class="form-row">
           <label for="retest_window_days">Retest window (days) — results from the same street within this many days are flagged as retests in email digests</label>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ACKuifer{{ title_suffix }} — PFAS Information</title>
+  <title>ACKuifer{{ title_suffix }} — About PFAS</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -45,11 +45,15 @@
       display: block; font-size: 0.8rem; color: #718096;
       font-weight: 400; margin-top: 0.15rem;
     }
-    .mcl-box {
-      background: #EDF2F7; border-radius: 6px; padding: 1rem 1.2rem;
-      margin-bottom: 2rem; font-size: 0.9rem; color: #4a5568;
+    .section p, .section li { font-size: 0.95rem; color: #2d3748; }
+    .section p + p, .section p + ul, .section ul + p { margin-top: 0.6rem; }
+    .status-list { list-style: none; padding: 0; }
+    .status-list li { margin-bottom: 0.45rem; padding-left: 1.75rem; position: relative; }
+    .status-list .dot {
+      position: absolute; left: 0; top: 0.45em; width: 11px; height: 11px; border-radius: 50%;
     }
-    .mcl-box strong { color: #1a3a5c; }
+    .faq h4 { font-size: 1rem; color: #1a3a5c; margin: 1.1rem 0 0.3rem; line-height: 1.35; }
+    .faq h4:first-of-type { margin-top: 0; }
     .actions { text-align: center; margin-top: 2rem; }
     .btn-secondary {
       display: inline-block; padding: 0.6rem 1.4rem;
@@ -73,50 +77,105 @@
     </div>
   </div>
 
+  {#- The route passes these; a bare render (tests) gets harmless defaults. -#}
+  {%- set statuses = statuses | default({"NON-DETECT": "", "DETECT": "", "HIGH-DETECT": "", "HAZARD": ""}) -%}
+  {%- set mcl = mcl | default(0) -%}
+  {%- set ih_threshold = ih_threshold | default(0) -%}
+  {%- set resources = resources | default([]) %}
   <div class="container">
-    <h2>PFAS Information</h2>
-    <p class="intro">
-      Curated links to authoritative resources about PFAS testing, regulations,
-      and how to understand your well test results.
-    </p>
+    <h2>About PFAS</h2>
 
-    <div class="mcl-box">
-      <strong>Massachusetts PFAS6 Standard:</strong> The Massachusetts Maximum Contaminant Level (MCL)
-      for the sum of six PFAS compounds (PFAS6) in drinking water is 20 parts per trillion (ppt).
-      Results at or below 20 ppt meet the state standard. Results above 20 ppt exceed it.
+    <div class="section" id="big-picture">
+      <h3>The big picture on Nantucket</h3>
+      <p>
+        PFAS testing on Nantucket began after firefighting foam used for decades at Nantucket Memorial
+        Airport was found in nearby groundwater. Since then, testing has expanded across the island to
+        private drinking wells, landfills, wastewater systems and ponds. Several localized hotspots, such
+        as neighborhoods near the airport and Toms Way, have led to water main extensions or home
+        filtration systems. Many private wells across the island show low or non-detectable levels of PFAS.
+      </p>
     </div>
 
-    {% if tested_links %}
-    <div class="section">
-      <h3>Get Tested &mdash; Nantucket</h3>
+    <div class="section" id="how-to-read-results">
+      <h3>How to read results</h3>
+      <p>
+        Results are measured in parts per trillion (ppt) for PFAS6, the six PFAS chemicals Massachusetts
+        regulates together:
+      </p>
+      {# F-8: the four map categories; thresholds are the map's own (MCL, IH_THRESHOLD). #}
+      <ul class="status-list">
+        <li><span class="dot" style="background:{{ statuses['NON-DETECT'] }}"></span><span class="dot" style="background:{{ statuses['DETECT'] }};left:0.55rem;"></span>
+          <strong>Non-detect</strong> or <strong>Detect</strong> (up to {{ '%g' | format(mcl) }} ppt): meets the Massachusetts
+          drinking water standard for PFAS6.</li>
+        <li><span class="dot" style="background:{{ statuses['HIGH-DETECT'] }}"></span>
+          <strong>High</strong> (above {{ '%g' | format(mcl) }} ppt): exceeds the Massachusetts standard (the map
+          marks these "Above MCL", for Maximum Contaminant Level).</li>
+        <li><span class="dot" style="background:{{ statuses['HAZARD'] }}"></span>
+          <strong>Hazard</strong> ({{ '%g' | format(ih_threshold) }} ppt or more): the level MassDEP considers to
+          require immediate action.</li>
+      </ul>
+      <p>
+        For guidance on what to do about a result, see the Town of Nantucket's PFAS page and its home
+        filtration information, listed below.
+      </p>
+    </div>
+
+    <div class="section faq" id="faq">
+      <h3>Frequently asked questions</h3>
+
+      <h4>What are PFAS, and why are they on Nantucket?</h4>
+      <p>
+        PFAS are man-made chemicals used since the 1940s in firefighting foam, stain-resistant fabrics,
+        nonstick cookware, food packaging and household cleaners. They're called "forever chemicals"
+        because they break down very slowly in the environment. On Nantucket, PFAS have been linked to
+        historical firefighting foam use, landfill and wastewater systems, and household or commercial
+        discharges through septic systems.
+      </p>
+
+      <h4>Why might my neighbor's well have a high result while mine is low, or the other way around?</h4>
+      <p>
+        PFAS travel underground in plumes that follow groundwater flow and soil layers. Differences in
+        well depth, pumping rates, the direction of groundwater flow and nearby septic systems mean two
+        neighboring properties can draw water from different parts of the aquifer.
+      </p>
+
+      <h4>What does "20 ppt" mean?</h4>
+      <p>
+        One part per trillion is roughly one drop of water in 20 Olympic-sized swimming pools.
+        Massachusetts sets a limit of 20 ppt for the six PFAS6 chemicals combined.
+      </p>
+
+      <h4>My street doesn't have many results on the map. Should I get my well tested?</h4>
+      <p>
+        Yes. Much of the island's data comes from targeted investigations around known hotspots and from
+        testing required when a property is sold, in effect since January 2024. A blank area on the map
+        usually means few wells have been tested there, not that PFAS are absent. Testing your well is the
+        only way to know for sure.
+      </p>
+
+      <h4>Does this apply to me if I'm on town water?</h4>
+      <p>
+        Many Nantucket homes get their water from Wannacomet Water Company and are connected to town
+        sewer. The results on ACKuifer come from private wells and environmental investigation sites, not
+        from the town water supply. Wannacomet tests its water separately and publishes annual water
+        quality reports. Because the whole island draws on one aquifer, PFAS found anywhere still matters
+        to everyone.
+      </p>
+    </div>
+
+    <div class="section" id="resources">
+      <h3>Helpful resources</h3>
       <ul class="link-list">
-        {% for link in tested_links %}
+        {% for link in resources %}
         <li>
           <a href="{{ link.url }}" target="_blank" rel="noopener">
             {{ link.label }}
-            <span class="source">Town of Nantucket</span>
+            <span class="source">{{ link.note }}</span>
           </a>
         </li>
         {% endfor %}
       </ul>
     </div>
-    {% endif %}
-
-    {% if results_links %}
-    <div class="section">
-      <h3>Understand Your Results &mdash; MassDEP</h3>
-      <ul class="link-list">
-        {% for link in results_links %}
-        <li>
-          <a href="{{ link.url }}" target="_blank" rel="noopener">
-            {{ link.label }}
-            <span class="source">Massachusetts DEP</span>
-          </a>
-        </li>
-        {% endfor %}
-      </ul>
-    </div>
-    {% endif %}
 
     <div class="actions">
       <a href="/signup" class="btn-secondary">Sign up for PFAS alerts</a>

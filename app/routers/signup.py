@@ -12,9 +12,13 @@ from sqlalchemy.orm import Session
 
 from app import analytics, environment
 from app.config import (
+    ABOUT_PFAS_RESOURCES,
     CONTACT_EMAIL,
+    IH_THRESHOLD,
+    MCL,
     PRIVACY_LAST_UPDATED,
     PRIVACY_PATH,
+    STATUS_COLORS,
     TERMS_ABOUT_DATA_ID,
     TERMS_LAST_UPDATED,
     TERMS_PATH,
@@ -50,30 +54,15 @@ def _validate_email(email: str) -> bool:
 
 # --- GET /pfas-info ---
 @router.get("/pfas-info", response_class=HTMLResponse)
-def pfas_info(request: Request, db: Session = Depends(get_db)):
-    from app.models.site_config import SiteConfig
-    configs = db.query(SiteConfig).all()
-    config_map = {c.key: c.value for c in configs}
-
-    # Build link lists from site_config (fall back to empty if missing)
-    tested_links = []
-    for i in range(1, 4):
-        label = config_map.get(f"pfas_info_tested_label_{i}", "")
-        url = config_map.get(f"pfas_info_tested_url_{i}", "")
-        if label and url:
-            tested_links.append({"label": label, "url": url})
-
-    results_links = []
-    for i in range(1, 4):
-        label = config_map.get(f"pfas_info_results_label_{i}", "")
-        url = config_map.get(f"pfas_info_results_url_{i}", "")
-        if label and url:
-            results_links.append({"label": label, "url": url})
-
+def pfas_info(request: Request):
+    """F-8: the About PFAS page. Its text and links are operator-approved and live in
+    the template and app/config.py (no longer in site_config)."""
     return templates.TemplateResponse("pfas_info.html", {
         "request": request,
-        "tested_links": tested_links,
-        "results_links": results_links,
+        "resources": ABOUT_PFAS_RESOURCES,
+        "statuses": STATUS_COLORS,
+        "mcl": MCL,
+        "ih_threshold": IH_THRESHOLD,
     })
 
 
