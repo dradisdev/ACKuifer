@@ -8,6 +8,7 @@ All report text is made up; it only copies the shape of each lab layout.
   Also: the trace flag behind the map note, and the review sum that leaves out trace values
 Run: python3 tests/test_certified_total_offline.py
 """
+import logging
 import os
 import sys
 from datetime import date
@@ -211,9 +212,24 @@ email.send_held_reports_alert = lambda items: False
 with Session() as db:
     held_reports.send_held_alert(db)
 email.send_held_reports_alert = lambda items: sent.append(items) or True
+_alert_logs = []
+
+
+class _AlertLogs(logging.Handler):
+    def emit(self, record):
+        _alert_logs.append(record.getMessage())
+
+
+held_reports.logger.addHandler(_AlertLogs())
+held_reports.logger.setLevel(logging.INFO)
 with Session() as db:
     first, second = held_reports.send_held_alert(db), held_reports.send_held_alert(db)
+held_reports.logger.handlers.clear()
 check("a failed alert is retried, a sent one isn't repeated", (first, second, len(sent)) == (2, 0, 1), f"{first} {second}")
+check("the log says the alert was sent, with the count",
+      any(m.startswith("Held-report alert sent for 2 report(s)") for m in _alert_logs), str(_alert_logs))
+check("the log says when there is nothing new to send",
+      any(m.startswith("Held-report alert: nothing new to send (2 held") for m in _alert_logs), str(_alert_logs))
 
 for raw, expected in [("ND", 0.0), (" nd ", 0.0), ("32.5", 32.5), ("-1", None), ("abc", None), ("inf", None), ("nan", None)]:
     check(f"typed total {raw!r}", held_reports.parse_total(raw) == expected, str(held_reports.parse_total(raw)))
