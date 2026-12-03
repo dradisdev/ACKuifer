@@ -21,7 +21,7 @@ from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.site_config import SiteConfig
 from app.geo.parcel_lookup import lookup_parcel, parcel_street_name
 from app.scrapers.massdep_rules import has_trace, strip_sample_point
-from app.geo.street_names import normalize_street_name
+from app.geo.street_names import normalize_street_name, well_label
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -299,6 +299,7 @@ def get_results(
             "lng": lng,
             "neighborhood": r.neighborhood,
             "street_name": street_name,
+            "well_label": well_label(r.street_name, "laserfiche"),  # F-7
             "map_number": r.map_number,
             "parcel_number": r.parcel_number,
             "pfas6_sum": float(r.pfas6_sum) if r.pfas6_sum is not None else None,
@@ -338,6 +339,7 @@ def get_results(
             "lng": float(r.longitude),
             "neighborhood": r.neighborhood,
             "street_name": normalize_street_name(_clean_sd_street_name(r.sample_location), r.neighborhood),
+            "well_label": well_label(r.sample_location, "massdep"),  # F-7
             "pfas6_sum": float(r.pfas6_sum) if r.pfas6_sum is not None else None,
             "result_status": r.result_status,
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,
@@ -368,7 +370,9 @@ def get_results(
             curr_date = group[i]["sample_date"]
             if prev_date and curr_date:
                 days_apart = (date.fromisoformat(curr_date) - date.fromisoformat(prev_date)).days
-                if days_apart <= retest_window:
+                # F-7 (operator 2026-12-03): the same day on one parcel is a separate
+                # well, not a retest.
+                if 0 < days_apart <= retest_window:
                     group[i]["is_retest"] = True
                     has_retest = True
         if has_retest:

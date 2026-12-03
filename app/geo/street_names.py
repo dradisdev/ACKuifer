@@ -137,3 +137,65 @@ def apply_search_corrections(query: str) -> str:
     for wrong, right in STREET_NAME_CORRECTIONS.items():
         query = re.sub(rf"(?<![\w/]){re.escape(wrong)}(?=\s*(?:,|$))", right, query, flags=re.I)
     return query
+
+
+# F-7: the well (Board of Health) or sample point (MassDEP) a result came from, for
+# telling apart several results on one spot and date. Taken from the report's own
+# text; never a house number (an address-like label is dropped).
+_LABEL_HASH = re.compile(r"^#\s*(\d+[A-Za-z]?)\b")
+_LABEL_DASH = re.compile(r"\s+-\s+(.+?)\s*-?\s*$")
+_LABEL_ADDRESSY = re.compile(r"\d+[A-Za-z]?\s+[A-Za-z]|\d{2,}|\d+/\d+")
+_SD_MEDIUM = re.compile(r"\s*\((groundwater|drinking_water|soil)\)\s*$", re.I)
+_SD_DEPTH = re.compile(r"\s*[\[\(][\d.\-']*[\]\)]?\s*$")
+_SD_WELL_ID = re.compile(r"^(VDT|MW|SB|GW|EB|FRB)\b", re.I)
+_SD_CODE = re.compile(r"^[^-_]*?[A-Za-z'][^-_]*[-_](.+)$")
+SAMPLE_POINT_NAMES = {"INF": "Before treatment", "EFF": "After treatment"}
+
+
+# A MassDEP code that is only a number ("Sample 2", likely a sampling round) says
+# nothing, so it is hidden (operator 2026-12-03). A named well ("Well 1") stays.
+_LABEL_ONLY_NUMBER = re.compile(r"^Sample\s+\d+$")
+
+
+def _safe_label(label: Optional[str]) -> Optional[str]:
+    label = " ".join((label or "").split()).strip(" -_")
+    if not label or _LABEL_ADDRESSY.search(label) or _LABEL_ONLY_NUMBER.match(label):
+        return None
+    return label
+
+
+def well_label(raw: Optional[str], source: str) -> Optional[str]:
+    """F-7: "#3 32 Squam Road" -> "Well #3"; "Fulling Mill Road (Garage Well)" -> "Garage Well";
+    MassDEP "4 TOMS WAY-C-3 (drinking_water)" -> "Sample C-3", "..._INF" -> "Before treatment".
+    None when the report names no well or sample point."""
+    if not raw:
+        return None
+    s = " ".join(raw.split())
+    if source == "massdep":
+        s = _SD_DEPTH.sub("", _SD_MEDIUM.sub("", s)).strip()
+        if "," in s:
+            return None  # a plain address
+        if _SD_WELL_ID.match(s):
+            return _safe_label(f"Sample {s.upper()}") if not _LABEL_ADDRESSY.search(s) else None
+        s = _LEADING_FRACTION.sub("", _HOUSE_NUMBER.sub("", s))
+        m = _SD_CODE.match(s)
+        if not m:
+            return None
+        code = m.group(1).replace("_", "-").upper()
+        if code in SAMPLE_POINT_NAMES:
+            return SAMPLE_POINT_NAMES[code]
+        return _safe_label(f"Sample {code}")
+    m = _LABEL_HASH.match(s)
+    if m:
+        return f"Well #{m.group(1)}"
+    m = _TRAILING_PAREN.search(s)
+    if m:
+        inner = m.group(1).strip()[1:-1].strip()
+        if len(inner) <= 2:
+            return _safe_label(f"Well {inner}")
+        return _safe_label(inner[:1].upper() + inner[1:])
+    m = _LABEL_DASH.search(s)
+    if m:
+        inner = m.group(1)
+        return _safe_label(inner[:1].upper() + inner[1:])
+    return None

@@ -50,7 +50,8 @@
       content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
       margin-right: 0.3rem; vertical-align: -1px; background: var(--c);
     }
-    .legend-note { font-size: 0.8rem; color: #718096; margin: 0.25rem 0 1.1rem; }
+    .legend-note { font-size: 0.8rem; color: #718096; margin: 0.25rem 0 0.2rem; }
+    .legend-link { font-size: 0.85rem; margin: 0 0 1.1rem; }
     .btn-primary {
       display: block; text-align: center; padding: 0.85rem; font-size: 1rem; font-weight: 600;
       color: #fff; background: #1a3a5c; border-radius: 6px; text-decoration: none;
@@ -59,7 +60,7 @@
     .howto h2 { font-size: 1rem; color: #1a3a5c; margin-bottom: 0.3rem; }
     .howto ul { padding-left: 1.2rem; color: #2d3748; font-size: 0.95rem; }
     .howto li { margin-bottom: 0.2rem; }
-    .howto a { color: #2b6cb0; }
+    .howto a, .legend-link a { color: #2b6cb0; }
     .sources { font-size: 0.85rem; color: #4a5568; }
     footer {
       text-align: center; margin-top: 1.5rem; padding-top: 1rem;
@@ -96,6 +97,7 @@
       <span style="--c:{{ home.colors[2] }}">High</span><span style="--c:{{ home.colors[3] }}">Hazard</span>
     </div>
     <p class="legend-note">Numbers show how many results are in each area.</p>
+    <p class="legend-link"><a href="{{ pfas_info_path | default('/pfas-info') }}">What do these colors mean? Learn about PFAS</a></p>
 
     <a class="btn-primary" href="/map">View the full map</a>
 
@@ -117,7 +119,8 @@
   </div>
 <script>
 // F-2 mini-map: every public result, in donut clusters (total in the middle, ring split
-// by each status's share). It can't be moved; the whole box is a link to /map.
+// by each status's share). It can't be moved; the whole box is a link to /map, and a
+// click on a donut opens /map#area=<west>,<south>,<east>,<north> around its results.
 (function () {
   if (!window.mapboxgl) return;
   const HOME = {{ home | tojson }};
@@ -149,6 +152,7 @@
     });
     const el = document.createElement('div');
     el.className = 'donut';
+    el.dataset.r = r;
     el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <circle cx="${r}" cy="${r}" r="${r}" fill="#fff" opacity="0.6"/>${rings}
       <circle cx="${r}" cy="${r}" r="${inner}" fill="#fff"/>
@@ -185,16 +189,40 @@
     map.addLayer({ id: 'clusters', type: 'circle', source: 'results', filter: ['has', 'point_count'],
       paint: { 'circle-opacity': 0, 'circle-radius': 1 } });
     map.once('idle', () => {
-      const seen = new Set();
+      const seen = new Set(), source = map.getSource('results');
       map.querySourceFeatures('results').forEach(f => {
         const p = f.properties;
         if (!p.cluster || seen.has(p.cluster_id)) return;
         seen.add(p.cluster_id);
-        new mapboxgl.Marker({ element: donut(HOME.statuses.map((s, i) => p['n' + i])) })
-          .setLngLat(f.geometry.coordinates).addTo(map);
+        const el = donut(HOME.statuses.map((s, i) => p['n' + i]));
+        new mapboxgl.Marker({ element: el }).setLngLat(f.geometry.coordinates).addTo(map);
+        const area = { lngLat: f.geometry.coordinates, r: Number(el.dataset.r), bounds: null };
+        areas.push(area);
+        source.getClusterLeaves(p.cluster_id, Infinity, 0, (err, leaves) => {
+          if (err || !leaves || !leaves.length) return;
+          const xs = leaves.map(l => l.geometry.coordinates[0]), ys = leaves.map(l => l.geometry.coordinates[1]);
+          area.bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(v => v.toFixed(5));
+        });
       });
     });
   });
+
+  // Point the mini-map link at the donut under the pointer (or the whole map).
+  const areas = [];
+  const link = document.querySelector('.minimap');
+  function aim(e) {
+    const box = document.getElementById('mini').getBoundingClientRect();
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    let best = null, bestD = Infinity;
+    areas.forEach(a => {
+      if (!a.bounds) return;
+      const pt = map.project(a.lngLat), d = Math.hypot(pt.x - x, pt.y - y);
+      if (d <= a.r + 6 && d < bestD) { best = a; bestD = d; }
+    });
+    link.setAttribute('href', best ? '/map#area=' + best.bounds.join(',') : '/map');
+  }
+  link.addEventListener('pointerdown', aim);
+  link.addEventListener('click', e => { if (e.detail) aim(e); });
 })();
 </script>
 </body>

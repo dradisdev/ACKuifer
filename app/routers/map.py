@@ -20,6 +20,7 @@ from app.config import (
     SEARCH_HANDOFF_KEY,
     SEARCH_HANDOFF_MAX_AGE_MS,
     STATUS_COLORS,
+    PFAS_INFO_PATH,
     TERMS_PATH,
     settings,
 )
@@ -34,6 +35,7 @@ router = APIRouter(tags=["pages"])
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["privacy_path"] = PRIVACY_PATH
 templates.env.globals["terms_path"] = TERMS_PATH
+templates.env.globals["pfas_info_path"] = PFAS_INFO_PATH
 analytics.register(templates)
 environment.register(templates)
 templates.env.globals["search_handoff_key"] = SEARCH_HANDOFF_KEY
