@@ -21,7 +21,7 @@ from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.site_config import SiteConfig
 from app.geo.parcel_lookup import lookup_parcel, parcel_street_name
 from app.scrapers.massdep_rules import has_trace, strip_sample_point
-from app.geo.street_names import normalize_street_name
+from app.geo.street_names import normalize_street_name, well_label
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -299,6 +299,7 @@ def get_results(
             "lng": lng,
             "neighborhood": r.neighborhood,
             "street_name": street_name,
+            "well_label": well_label(r.street_name, "laserfiche"),  # F-7
             "map_number": r.map_number,
             "parcel_number": r.parcel_number,
             "pfas6_sum": float(r.pfas6_sum) if r.pfas6_sum is not None else None,
@@ -338,6 +339,7 @@ def get_results(
             "lng": float(r.longitude),
             "neighborhood": r.neighborhood,
             "street_name": normalize_street_name(_clean_sd_street_name(r.sample_location), r.neighborhood),
+            "well_label": well_label(r.sample_location, "massdep"),  # F-7
             "pfas6_sum": float(r.pfas6_sum) if r.pfas6_sum is not None else None,
             "result_status": r.result_status,
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,

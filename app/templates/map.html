@@ -95,10 +95,20 @@
       border-radius: 7px; background: #fff; border: 1px solid #1a3a5c; color: #1a3a5c;
       font-size: 9px; font-weight: 700; line-height: 12px; text-align: center;
     }
-    .popup-count { font-size: 0.75rem; color: #4a5568; }
-    .popup-list { max-height: 50vh; overflow-y: auto; }
-    .popup-entry + .popup-entry { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; }
-    .popup-debug { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #999; font-family: monospace; }
+    /* A popup is never taller than half the map (--popup-max-h, set from the map's
+       height) and scrolls inside, so Mapbox can always open it on the side with room. */
+    .mapboxgl-popup-content { max-height: var(--popup-max-h, 45vh); overflow-y: auto; }
+    /* Above the zoom buttons, so they never cover a popup's close button. */
+    .mapboxgl-popup { z-index: 3; }
+    .pp-head { margin-bottom: 4px; }
+    .pp-line { margin-top: 3px; font-size: 0.8rem; }
+    .pp-line .dot { width: 8px; height: 8px; margin-right: 2px; vertical-align: 1px; }
+    .pp-mcl { color: #e53e3e; font-weight: 700; }
+    .pp-meta { color: #4a5568; }
+    .pp-same { margin-top: 5px; font-size: 0.75rem; color: #4a5568; }
+    .pp-wells { padding-left: 8px; border-left: 2px solid #e2e8f0; }
+    .pp-wells .pp-line { margin-top: 1px; }
+    .popup-debug { font-size: 10px; color: #999; font-family: monospace; }
     /* Admin debug toggle button */
     #debug-toggle-btn {
       font-size: 12px; padding: 4px 8px; background: #f7fafc;
@@ -191,9 +201,12 @@
 mapboxgl.accessToken = '{{ mapbox_token }}';
 // Debug mode: enabled via ?debug=1 (no login required) or admin toggle button (login required)
 const DEBUG_MODE = {{ 'true' if debug_mode else 'false' }};
-let adminDebugMode = localStorage.getItem('ackuifer_admin_debug') === 'true';
+// The ID lines are for a logged-in admin only. The toggle is remembered in this
+// browser, so it is ignored once the admin has logged out (F-7 feedback).
+const IS_ADMIN = {{ 'true' if is_admin else 'false' }};
+let adminDebugMode = IS_ADMIN && localStorage.getItem('ackuifer_admin_debug') === 'true';
 function isDebugActive() {
-  return DEBUG_MODE || adminDebugMode;
+  return IS_ADMIN && (DEBUG_MODE || adminDebugMode);
 }
 function toggleAdminDebug() {
   adminDebugMode = !adminDebugMode;
@@ -262,6 +275,15 @@ const _searchNeighborhood = (_search && _search.neighborhood) || null;
 // searched neighborhood; the server sends null for an unknown name.
 const _hoodView = {{ hood_view | default(none) | tojson }};
 const _alertNeighborhood = _searchNeighborhood || (_hoodView && _hoodView.name) || null;
+// F-7 feedback: a homepage donut opens /map#area=<west>,<south>,<east>,<north>, the
+// box around that cluster's results. Only numbers near Nantucket are accepted.
+const _area = (() => {
+  const m = /^#area=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)$/.exec(location.hash);
+  if (!m) return null;
+  const [w, so, e, n] = m.slice(1).map(Number);
+  const ok = [w, e].every(x => x > -70.5 && x < -69.7) && [so, n].every(y => y > 41.1 && y < 41.5);
+  return ok && w <= e && so <= n ? [[w, so], [e, n]] : null;
+})();
 // A-1: analytics (production only). A new search counts once, by neighborhood.
 if (_searchFresh && window.ackAnalytics) window.ackAnalytics.search(_searchNeighborhood);
 // A-1: report link clicks (map popups and the results table), including
@@ -299,6 +321,13 @@ const map = new mapboxgl.Map({
   cooperativeGestures: true,
 });
 map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+// F-7: cap popups at half the map's height (see .mapboxgl-popup-content).
+function setPopupMaxHeight() {
+  const el = document.getElementById('map');
+  el.style.setProperty('--popup-max-h', Math.max(120, Math.floor(el.clientHeight / 2) - 24) + 'px');
+}
+setPopupMaxHeight();
+map.on('resize', setPopupMaxHeight);
 // Scroll-zoom hint
 const scrollHint = document.createElement('div');
 scrollHint.style.cssText = 'position:absolute;bottom:28px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.45);color:#fff;font-size:0.75rem;padding:0.25rem 0.7rem;border-radius:12px;pointer-events:none;white-space:nowrap;';
@@ -322,7 +351,8 @@ function makeShape(result) {
   return el;
 }
 // F-7: results at the same spot (identical coordinates) share one pin. It takes the
-// newest shown result's colour and shape, with a small count when 2+ are shown.
+// newest shown result's colour and shape (the highest, when several wells share that
+// date), with a small count when 2+ are shown.
 // A single result's pin is exactly as before.
 function makeMarker(spot) {
   const shape = makeShape(spot[0]);
@@ -336,11 +366,15 @@ function makeMarker(spot) {
   el.appendChild(badge);
   return el;
 }
-// Newest sample date first; a result with no date goes last.
+// Newest sample date first (a result with no date goes last); on the same date
+// (separate wells), the highest result first. So spot[0] sets the pin colour.
 function newestFirst(a, b) {
-  if (!a.sample_date) return b.sample_date ? 1 : 0;
-  if (!b.sample_date) return -1;
-  return b.sample_date.localeCompare(a.sample_date);
+  if (a.sample_date !== b.sample_date) {
+    if (!a.sample_date) return 1;
+    if (!b.sample_date) return -1;
+    return b.sample_date.localeCompare(a.sample_date);
+  }
+  return (b.pfas6_sum || 0) - (a.pfas6_sum || 0);
 }
 // [[newest, ..., oldest], ...]: the shown results grouped by identical coordinates.
 function groupBySpot(results) {
@@ -390,49 +424,68 @@ function formatDate(d) {
   const dt = new Date(d + 'T00:00:00');
   return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
-function buildEntryHtml(r, showStreet) {
-  const valueStr = formatValue(r);
+const STATUS_WORDS = { 'NON-DETECT': 'Non-detect', 'DETECT': 'Detect', 'HIGH-DETECT': 'High', 'HAZARD': 'Hazard' };
+// The street without a trailing well name in brackets ("Polpis Road (A)"): the
+// well name is shown on the result's own line instead.
+function spotStreet(r) {
+  const street = r.street_name || 'Unknown location';
+  return r.well_label ? street.replace(/\s+\([^)]*\)$/, '') : street;
+}
+// F-7: one short line per result: value, status, date, well, report link.
+function buildLineHtml(r, showStreet) {
   const aboveMCL = r.pfas6_sum !== null && r.pfas6_sum > MCL;
-  const debugLine = isDebugActive()
-    ? `<div class="popup-debug">id: ${r.id} &nbsp;|&nbsp; src: ${r.source}</div>`
+  const nd = r.pfas6_sum === null || r.pfas6_sum === 0;
+  const status = nd ? '' : aboveMCL
+    ? ` <span class="pp-mcl">${STATUS_WORDS[r.result_status] || ''} · Above MCL</span>`
+    : ` ${STATUS_WORDS[r.result_status] || ''}`;
+  const meta = [formatDate(r.sample_date), r.well_label].filter(Boolean).join(' · ');
+  const link = r.source_doc_url
+    ? ` · <a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">Report</a>`
     : '';
+  const notes = [r.trace_note, r.estimate_note].filter(Boolean)
+    .map(n => `<div class="popup-note">${n}</div>`).join('');
+  const debugLine = isDebugActive()
+    ? `<div class="popup-debug">id: ${r.id} | src: ${r.source}</div>` : '';
   return `
-    <div class="popup-entry">
-      ${showStreet ? `<strong>${r.street_name || 'Unknown location'}</strong><br>` : ''}
-      <span class="popup-value">${valueStr}</span>
-      ${aboveMCL ? ' <span style="color:#e53e3e;font-weight:700;">Above MCL</span>' : ''}<br>
-      ${r.trace_note ? `<span class="popup-note">${r.trace_note}</span><br>` : ''}
-      ${r.estimate_note ? `<span class="popup-note">${r.estimate_note}</span><br>` : ''}
-      ${formatDate(r.sample_date)}<br>
-      <span class="popup-source">${SOURCE_LABELS[r.source] || r.source}</span>
-      ${r.source_doc_url ? `<br><a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">View report</a>` : ''}
-      ${debugLine}
+    <div class="pp-line">
+      ${showStreet ? `<strong>${spotStreet(r)}</strong><br>` : ''}
+      <span class="dot" style="background:${STATUS_COLORS[r.result_status] || '#999'}"></span>
+      <span class="popup-value">${formatValue(r)}</span>${status}
+      <span class="pp-meta">· ${meta}</span>${link}
+      ${notes}${debugLine}
     </div>
   `;
 }
-// F-7: one popup per spot, every shown result newest first. The street is shown once
-// when they share it. The "Public record" line appears once, under the list.
+// F-7: one popup per spot. Different dates read as a history, newest first;
+// results sharing a date are separate wells (MassDEP: separate samples), grouped.
+// The "Public record" line appears once, under the list.
 function buildPopupHtml(spot) {
-  const streets = new Set(spot.map(r => r.street_name || 'Unknown location'));
+  const streets = new Set(spot.map(spotStreet));
   const oneStreet = streets.size === 1;
-  const header = oneStreet ? `<strong>${[...streets][0]}</strong><br>` : '';
-  const count = spot.length > 1
-    ? `<div class="popup-count">${spot.length} results here, newest first</div>` : '';
+  const sources = [...new Set(spot.map(r => SOURCE_LABELS[r.source] || r.source))].join(', ');
+  const header = `<div class="pp-head">${oneStreet ? `<strong>${[...streets][0]}</strong><br>` : ''}`
+    + `<span class="popup-source">${sources}</span></div>`;
+  const byDate = [];
+  spot.forEach(r => {
+    const last = byDate[byDate.length - 1];
+    if (last && last[0].sample_date === r.sample_date && r.sample_date) last.push(r);
+    else byDate.push([r]);
+  });
+  const body = byDate.map(group => {
+    if (group.length === 1) return buildLineHtml(group[0], !oneStreet);
+    const kind = group.every(r => r.source === 'massdep') ? 'samples' : 'wells';
+    return `<div class="pp-same">Same day, ${group.length} separate ${kind}:</div>`
+      + `<div class="pp-wells">${group.map(r => buildLineHtml(r, !oneStreet)).join('')}</div>`;
+  }).join('');
   const note = spot.some(r => r.source_doc_url) ? `<span class="report-note">${REPORT_NOTE}</span>` : '';
-  return `
-    <div>
-      ${header}${count}
-      <div class="popup-list">${spot.map(r => buildEntryHtml(r, !oneStreet)).join('')}</div>
-      ${note}
-    </div>
-  `;
+  return `<div>${header}${body}${note}</div>`;
 }
 function renderMarkers() {
   clearMarkers();
   const filtered = filterResults();
   groupBySpot(filtered).forEach(spot => {
     const el = makeMarker(spot);
-    const popup = new mapboxgl.Popup({ offset: 10, maxWidth: '280px' })
+    const popup = new mapboxgl.Popup({ offset: 10, maxWidth: '320px' })
       .setHTML(buildPopupHtml(spot));
     const marker = new mapboxgl.Marker({ element: el })
       .setLngLat([spot[0].lng, spot[0].lat])
@@ -567,8 +620,10 @@ map.on('load', () => {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     }
   });
-  // A shared neighborhood link (no search in this tab): show that neighborhood.
-  if (_searchLat === null && _hoodView) {
+  // A homepage donut, else a shared neighborhood link (no search in this tab).
+  if (_searchLat === null && _area) {
+    map.fitBounds(_area, { padding: 60, maxZoom: 15, duration: 0 });
+  } else if (_searchLat === null && _hoodView) {
     if (_hoodView.bounds) {
       map.fitBounds(_hoodView.bounds, { padding: 40, maxZoom: 15, speed: 1.2 });
     } else {

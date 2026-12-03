@@ -117,7 +117,8 @@
   </div>
 <script>
 // F-2 mini-map: every public result, in donut clusters (total in the middle, ring split
-// by each status's share). It can't be moved; the whole box is a link to /map.
+// by each status's share). It can't be moved; the whole box is a link to /map, and a
+// click on a donut opens /map#area=<west>,<south>,<east>,<north> around its results.
 (function () {
   if (!window.mapboxgl) return;
   const HOME = {{ home | tojson }};
@@ -149,6 +150,7 @@
     });
     const el = document.createElement('div');
     el.className = 'donut';
+    el.dataset.r = r;
     el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <circle cx="${r}" cy="${r}" r="${r}" fill="#fff" opacity="0.6"/>${rings}
       <circle cx="${r}" cy="${r}" r="${inner}" fill="#fff"/>
@@ -185,16 +187,40 @@
     map.addLayer({ id: 'clusters', type: 'circle', source: 'results', filter: ['has', 'point_count'],
       paint: { 'circle-opacity': 0, 'circle-radius': 1 } });
     map.once('idle', () => {
-      const seen = new Set();
+      const seen = new Set(), source = map.getSource('results');
       map.querySourceFeatures('results').forEach(f => {
         const p = f.properties;
         if (!p.cluster || seen.has(p.cluster_id)) return;
         seen.add(p.cluster_id);
-        new mapboxgl.Marker({ element: donut(HOME.statuses.map((s, i) => p['n' + i])) })
-          .setLngLat(f.geometry.coordinates).addTo(map);
+        const el = donut(HOME.statuses.map((s, i) => p['n' + i]));
+        new mapboxgl.Marker({ element: el }).setLngLat(f.geometry.coordinates).addTo(map);
+        const area = { lngLat: f.geometry.coordinates, r: Number(el.dataset.r), bounds: null };
+        areas.push(area);
+        source.getClusterLeaves(p.cluster_id, Infinity, 0, (err, leaves) => {
+          if (err || !leaves || !leaves.length) return;
+          const xs = leaves.map(l => l.geometry.coordinates[0]), ys = leaves.map(l => l.geometry.coordinates[1]);
+          area.bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(v => v.toFixed(5));
+        });
       });
     });
   });
+
+  // Point the mini-map link at the donut under the pointer (or the whole map).
+  const areas = [];
+  const link = document.querySelector('.minimap');
+  function aim(e) {
+    const box = document.getElementById('mini').getBoundingClientRect();
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    let best = null, bestD = Infinity;
+    areas.forEach(a => {
+      if (!a.bounds) return;
+      const pt = map.project(a.lngLat), d = Math.hypot(pt.x - x, pt.y - y);
+      if (d <= a.r + 6 && d < bestD) { best = a; bestD = d; }
+    });
+    link.setAttribute('href', best ? '/map#area=' + best.bounds.join(',') : '/map');
+  }
+  link.addEventListener('pointerdown', aim);
+  link.addEventListener('click', e => { if (e.detail) aim(e); });
 })();
 </script>
 </body>
