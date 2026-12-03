@@ -11,7 +11,15 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app import analytics, environment
-from app.config import CONTACT_EMAIL, PRIVACY_LAST_UPDATED, PRIVACY_PATH, settings
+from app.config import (
+    CONTACT_EMAIL,
+    PRIVACY_LAST_UPDATED,
+    PRIVACY_PATH,
+    TERMS_ABOUT_DATA_ID,
+    TERMS_LAST_UPDATED,
+    TERMS_PATH,
+    settings,
+)
 from app.database import get_db
 from app.geo.neighborhood import get_all_neighborhoods
 from app.models.users import Subscription, User
@@ -29,6 +37,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["signup"])
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["privacy_path"] = PRIVACY_PATH
+templates.env.globals["terms_path"] = TERMS_PATH
 analytics.register(templates)
 environment.register(templates)
 
@@ -75,6 +84,17 @@ def privacy(request: Request):
         "request": request,
         "contact_email": CONTACT_EMAIL,
         "last_updated": PRIVACY_LAST_UPDATED,
+    })
+
+
+# --- GET /terms (F-2) ---
+@router.get(TERMS_PATH, response_class=HTMLResponse)
+def terms(request: Request):
+    return templates.TemplateResponse("terms.html", {
+        "request": request,
+        "contact_email": CONTACT_EMAIL,
+        "last_updated": TERMS_LAST_UPDATED,
+        "about_data_id": TERMS_ABOUT_DATA_ID,
     })
 
 

@@ -85,6 +85,9 @@
     .popup-source { font-size: 0.75rem; color: #718096; }
     .popup-value { font-weight: 700; }
     .popup-note { font-size: 0.75rem; color: #4a5568; }
+    /* F-2: one small grey line under each report link */
+    .report-note { display: block; font-size: 0.72rem; color: #718096; line-height: 1.35; }
+    td .report-note { min-width: 8.5rem; }
     .popup-debug { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #999; font-family: monospace; }
     /* Admin debug toggle button */
     #debug-toggle-btn {
@@ -205,6 +208,7 @@ const SOURCE_LABELS = {
   'massdep': 'MassDEP Source Discovery',
 };
 const MCL = 20.0;
+const REPORT_NOTE = {{ report_link_note | default("") | tojson }};
 let allResults = [];
 // F-3 privacy: a search never goes into a URL. POST /search answers with a tiny
 // page that hands the result over in this tab's sessionStorage (never sent to the
@@ -360,7 +364,7 @@ function buildPopupHtml(r) {
       ${r.estimate_note ? `<span class="popup-note">${r.estimate_note}</span><br>` : ''}
       ${formatDate(r.sample_date)}<br>
       <span class="popup-source">${SOURCE_LABELS[r.source] || r.source}</span><br>
-      ${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">View report</a>` : ''}
+      ${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">View report</a><span class="report-note">${REPORT_NOTE}</span>` : ''}
       ${debugLine}
     </div>
   `;
@@ -432,7 +436,7 @@ function renderMarkers() {
         ${r.is_retest ? '<span class="retest-badge">Retest</span>' : ''}
       </td>
       <td>${formatDate(r.sample_date)}</td>
-      <td>${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">Report</a>` : '—'}</td>
+      <td>${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">Report</a><span class="report-note">${REPORT_NOTE}</span>` : '—'}</td>
     `;
     tbody.appendChild(tr);
   });
@@ -526,7 +530,7 @@ if (_alertNeighborhood) {
     MassDEP Source Discovery results reflect a targeted contamination investigation
     and are not representative of typical residential well conditions.
     Board of Health results reflect voluntary and pre-sale residential well tests.
-    <a href="{{ privacy_path }}" style="color:#744210;">Privacy</a>
+    <a href="{{ privacy_path }}" style="color:#744210;">Privacy</a> &middot; <a href="{{ terms_path }}" style="color:#744210;">Terms</a>
   </div>
 </body>
 </html>

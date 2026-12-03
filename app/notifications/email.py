@@ -16,6 +16,7 @@ from app.config import (
     PRIVACY_PATH,
     RETEST_WINDOW_DAYS,
     SMS_THRESHOLD,
+    TERMS_PATH,
     settings,
 )
 from app.models.results import PfasResult, SourceDiscoveryResult
@@ -38,12 +39,14 @@ def _footer_note_html(link=lambda url: url) -> str:
     """Closing footer line shared by the digest, confirmation and reconfirmation emails.
 
     F-3: carries the Privacy link, built from BASE_URL like every other emailed link.
+    F-2: and the Terms link, the same way.
     The digest passes `link` to add its UTM tags (A-1); other emails don't.
     """
     return f"""<p style="font-size:12px;color:#A0AEC0;margin:8px 0 0 0;">
         ACKuifer is an independent public-interest service. Your email is never shared.
         <a href="{link(settings.base_url)}" style="color:#A0AEC0;">ackuifer.org</a> &middot;
-        <a href="{link(settings.base_url + PRIVACY_PATH)}" style="color:#A0AEC0;">Privacy</a>
+        <a href="{link(settings.base_url + PRIVACY_PATH)}" style="color:#A0AEC0;">Privacy</a> &middot;
+        <a href="{link(settings.base_url + TERMS_PATH)}" style="color:#A0AEC0;">Terms</a>
       </p>"""
 
 

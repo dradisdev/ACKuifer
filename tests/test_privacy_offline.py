@@ -51,15 +51,17 @@ resp = TestClient(app).get(PRIVACY_PATH)
 check("GET /privacy returns 200", resp.status_code == 200, resp.status_code)
 page = resp.text
 flat = " ".join(page.split())  # the template wraps sentences across lines
-for heading in ("What you share with us", "About the data on ACKuifer", "How we use it",
+for heading in ("What you share with us", "How we use it",
                 "The services that help us run ACKuifer", "Cookies",
                 "To stop receiving emails from ACKuifer", "Questions"):
     check(f"privacy page has section '{heading}'", f"<h3>{heading}</h3>" in page)
 check("privacy page says neighborhoods, not streets",
       "neighborhoods" in page and "street names" not in page)
 check("privacy page names Plausible and feedback", "Plausible" in page and "feedback" in page)
-check("privacy page names both data sources",
-      "Town of Nantucket Board of Health" in flat and "(MassDEP)" in flat)
+# F-2: "About the data on ACKuifer" moved to the terms page (tests/test_terms_offline.py).
+check("privacy page no longer has 'About the data'", "About the data" not in page)
+check("privacy page says 'address search', not 'map search'",
+      "address search" in flat and "map search" not in flat)
 check("privacy page names OpenStreetMap", "OpenStreetMap" in page)
 check("privacy page shows the contact address", f'mailto:{CONTACT_EMAIL}' in page)
 check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
@@ -69,7 +71,7 @@ check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "privacy.html",
               "search_handoff.html", "_analytics.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
-check("found the 9 public templates", len(public) == 9, public)
+check("found the 10 public templates", len(public) == 10, public)
 link = f'href="{PRIVACY_PATH}"'
 for env_name, templates in (("map", map_router.templates), ("signup", signup_router.templates)):
     for name in public:

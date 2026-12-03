@@ -14,13 +14,14 @@ from app.secret_guard import enforce_secrets
 enforce_secrets("web")
 
 from app import analytics, environment  # noqa: E402
-from app.config import NOT_FOUND_PLAIN_PREFIXES, PRIVACY_PATH  # noqa: E402
+from app.config import NOT_FOUND_PLAIN_PREFIXES, PRIVACY_PATH, TERMS_PATH  # noqa: E402
 from app.routers import admin, api, map, signup  # noqa: E402
 
 app = FastAPI(title="ACKuifer", version="1.0.0")
 
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["privacy_path"] = PRIVACY_PATH
+templates.env.globals["terms_path"] = TERMS_PATH
 analytics.register(templates)
 environment.register(templates)
 

@@ -258,7 +258,31 @@ PRIVACY_PATH: str = "/privacy"
 # Public contact address (Squarespace forwards it to the operator).
 CONTACT_EMAIL: str = "hello@ackuifer.org"
 # Shown on the privacy page; change it whenever the page text changes.
-PRIVACY_LAST_UPDATED: str = "November 28, 2026"
+PRIVACY_LAST_UPDATED: str = "December 3, 2026"
+
+# F-2: Terms of Use page. Linked next to Privacy on every public page and email footer.
+TERMS_PATH: str = "/terms"
+# Shown on the terms page; change it whenever the page text changes.
+TERMS_LAST_UPDATED: str = "December 3, 2026"
+# Anchor of the terms page's "About the data on ACKuifer" section.
+TERMS_ABOUT_DATA_ID: str = "about-the-data"
+# F-2: shown under report links (map popups and the results table).
+REPORT_LINK_NOTE: str = "Public record. Please respect owners' privacy."
+# F-2: /api/results drops these: they identify a property, and the map doesn't use them.
+FEED_PRIVATE_FIELDS: tuple = ("map_number", "parcel_number")
+
+# F-2: homepage mini-map. Frames the whole island, Smith Point to Great Point and Sconset.
+HOME_MAP_BOUNDS: list = [[-70.245, 41.235], [-69.955, 41.392]]
+HOME_MAP_PADDING_PX: int = 10
+# Results closer than this (screen pixels) join one donut cluster at island scale.
+HOME_MAP_CLUSTER_RADIUS_PX: int = 36
+# Status colours, in the order donut rings draw them (same colours as the map).
+STATUS_COLORS: dict = {
+    "NON-DETECT": "#38a169",
+    "DETECT": "#ECC94B",
+    "HIGH-DETECT": "#dd6b20",
+    "HAZARD": "#e53e3e",
+}
 
 # F-3: /map?neighborhood=X zoom for neighborhoods stored as a single point
 # (outline neighborhoods fit their outline instead). Matches the map's

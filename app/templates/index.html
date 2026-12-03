@@ -1,32 +1,195 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ACKuifer{{ title_suffix }}</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            background: #fff;
-            color: #222;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            text-align: center;
-            padding: 1rem;
-        }
-        h1 { font-size: 2.5rem; margin-bottom: 0.75rem; letter-spacing: 0.02em; }
-        p { font-size: 1.125rem; color: #555; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ACKuifer{{ title_suffix }}</title>
+  <meta name="description" content="Mapping PFAS on Nantucket: where PFAS have been found in well water across the island, from public records.">
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+  <style>
+    /* F-2: designed for phones first (most visitors arrive from a link on their phone). */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1a1a1a; background: #f8f9fa; line-height: 1.5;
+    }
+    .container { max-width: 640px; margin: 0 auto; padding: 1.5rem 1rem; }
+    .hero h1 { font-size: 2rem; line-height: 1.1; color: #1a3a5c; letter-spacing: 0.01em; }
+    .hero .sub { font-size: 1.1rem; font-weight: 600; color: #2d3748; margin: 0.3rem 0 0.8rem; line-height: 1.3; }
+    .hero .intro { color: #4a5568; font-size: 0.95rem; margin-bottom: 1rem; }
+    .search { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+    .search input {
+      flex: 1; min-width: 0; font-size: 16px; /* 16px stops iOS zooming in on focus */
+      padding: 0.7rem 0.8rem; border: 1px solid #cbd5e0; border-radius: 6px; background: #fff;
+    }
+    .search button {
+      padding: 0 1.1rem; font-size: 1rem; font-weight: 600; color: #fff;
+      background: #1a3a5c; border: none; border-radius: 6px; cursor: pointer;
+    }
+    .minimap {
+      position: relative; display: block; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden;
+      border: 1px solid #e2e8f0; background: #e8eef3;
+    }
+    .minimap #mini { position: absolute; inset: 0; pointer-events: none; }
+    .minimap .tap {
+      position: absolute; left: 8px; top: 8px; z-index: 2;
+      background: rgba(26,58,92,0.85); color: #fff; font-size: 0.78rem;
+      padding: 0.2rem 0.65rem; border-radius: 12px; white-space: nowrap;
+    }
+    .donut { pointer-events: none; }
+    .donut text { font: 700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; fill: #1a1a1a; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; font-size: 0.8rem; color: #4a5568; margin-top: 0.6rem; }
+    .legend span::before {
+      content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+      margin-right: 0.3rem; vertical-align: -1px; background: var(--c);
+    }
+    .legend-note { font-size: 0.8rem; color: #718096; margin: 0.25rem 0 1.1rem; }
+    .btn-primary {
+      display: block; text-align: center; padding: 0.85rem; font-size: 1rem; font-weight: 600;
+      color: #fff; background: #1a3a5c; border-radius: 6px; text-decoration: none;
+    }
+    .howto { margin: 1.5rem 0 1rem; }
+    .howto h2 { font-size: 1rem; color: #1a3a5c; margin-bottom: 0.3rem; }
+    .howto ul { padding-left: 1.2rem; color: #2d3748; font-size: 0.95rem; }
+    .howto li { margin-bottom: 0.2rem; }
+    .howto a { color: #2b6cb0; }
+    .sources { font-size: 0.85rem; color: #4a5568; }
+    footer {
+      text-align: center; margin-top: 1.5rem; padding-top: 1rem;
+      border-top: 1px solid #e2e8f0; color: #718096; font-size: 0.8rem;
+    }
+    footer a { color: #4a5568; }
+  </style>
 {% include "_analytics.html" %}
+{# The route passes home_map; a bare render (tests) gets empty settings. #}
+{% set home = home_map | default({"colors": ["", "", "", ""], "statuses": [], "bounds": [], "padding": 0, "cluster_radius": 0}) %}
 </head>
 <body>
-    <div>
-        <h1>ACKuifer</h1>
-        <p>Coming soon.</p>
-        <p style="margin-top:2rem;font-size:0.85rem;"><a href="{{ privacy_path }}" style="color:#555;">Privacy</a></p>
+  <div class="container">
+    <div class="hero">
+      <h1>ACKuifer</h1>
+      <p class="sub">Mapping PFAS on Nantucket</p>
+      <p class="intro">All of Nantucket's drinking water comes from one sole source aquifer, so the presence of
+        PFAS anywhere on the island matters to all of us. ACKuifer helps residents see where PFAS have
+        been found in well water across the island.</p>
     </div>
+
+    {# Same search as /map: POST /search, so the address never enters a URL or a log (F-3). #}
+    <form class="search" method="post" action="/search">
+      <input type="text" name="address" placeholder="Search an address" aria-label="Address" autocomplete="street-address">
+      <button type="submit">Go</button>
+    </form>
+
+    <a class="minimap" href="/map" aria-label="Open the full map">
+      <div id="mini"></div>
+      <span class="tap">Tap to open the map</span>
+    </a>
+    <div class="legend">
+      <span style="--c:{{ home.colors[0] }}">Non-detect</span><span style="--c:{{ home.colors[1] }}">Detect</span>
+      <span style="--c:{{ home.colors[2] }}">High</span><span style="--c:{{ home.colors[3] }}">Hazard</span>
+    </div>
+    <p class="legend-note">Numbers show how many results are in each area.</p>
+
+    <a class="btn-primary" href="/map">View the full map</a>
+
+    <div class="howto">
+      <h2>How to use ACKuifer:</h2>
+      <ul>
+        <li>Search for an address to see PFAS test results nearby.</li>
+        <li>Sign up for <a href="/signup">email alerts</a> when new results are posted in your neighborhood.</li>
+      </ul>
+    </div>
+
+    <p class="sources">Results come from public records published by the Town of Nantucket Board of Health
+      and the Massachusetts Department of Environmental Protection.</p>
+
+    <footer>
+      By using ACKuifer, you agree to our <a href="{{ terms_path }}">Terms of Use</a>.<br>
+      <a href="{{ privacy_path }}">Privacy</a>
+    </footer>
+  </div>
+<script>
+// F-2 mini-map: every public result, in donut clusters (total in the middle, ring split
+// by each status's share). It can't be moved; the whole box is a link to /map.
+(function () {
+  if (!window.mapboxgl) return;
+  const HOME = {{ home | tojson }};
+  mapboxgl.accessToken = {{ mapbox_token | default("") | tojson }};
+  const map = new mapboxgl.Map({
+    container: 'mini', style: 'mapbox://styles/mapbox/light-v11',
+    bounds: HOME.bounds, fitBoundsOptions: { padding: HOME.padding },
+    interactive: false, attributionControl: false,
+  });
+  map.addControl(new mapboxgl.AttributionControl({ compact: true }));
+
+  function donut(counts) {
+    const total = counts.reduce((a, b) => a + b, 0);
+    const r = total >= 100 ? 22 : total >= 30 ? 19 : total >= 10 ? 16 : 13;
+    const inner = r * 0.6, size = r * 2;
+    let start = 0, rings = '';
+    counts.forEach((n, i) => {
+      if (!n) return;
+      const end = start + n / total;
+      if (n === total) {
+        rings += `<circle cx="${r}" cy="${r}" r="${(r + inner) / 2}" fill="none" stroke="${HOME.colors[i]}" stroke-width="${r - inner}"/>`;
+      } else {
+        const a0 = 2 * Math.PI * start - Math.PI / 2, a1 = 2 * Math.PI * end - Math.PI / 2;
+        const large = end - start > 0.5 ? 1 : 0;
+        const pt = (rad, a) => `${r + rad * Math.cos(a)} ${r + rad * Math.sin(a)}`;
+        rings += `<path fill="${HOME.colors[i]}" d="M ${pt(r, a0)} A ${r} ${r} 0 ${large} 1 ${pt(r, a1)} L ${pt(inner, a1)} A ${inner} ${inner} 0 ${large} 0 ${pt(inner, a0)} Z"/>`;
+      }
+      start = end;
+    });
+    const el = document.createElement('div');
+    el.className = 'donut';
+    el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+      <circle cx="${r}" cy="${r}" r="${r}" fill="#fff" opacity="0.6"/>${rings}
+      <circle cx="${r}" cy="${r}" r="${inner}" fill="#fff"/>
+      <text x="${r}" y="${r}" text-anchor="middle" dominant-baseline="central">${total}</text></svg>`;
+    return el;
+  }
+
+  map.on('load', async () => {
+    let rows = [];
+    try {
+      rows = await (await fetch('/api/results')).json();
+    } catch (e) {
+      console.error('Failed to load results:', e);
+      return;
+    }
+    const counters = {};
+    HOME.statuses.forEach((s, i) => {
+      counters['n' + i] = ['+', ['case', ['==', ['get', 'status'], s], 1, 0]];
+    });
+    map.addSource('results', {
+      type: 'geojson', cluster: true, clusterRadius: HOME.cluster_radius, clusterMaxZoom: 14,
+      clusterProperties: counters,
+      data: { type: 'FeatureCollection', features: rows.map(r => ({
+        type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
+        properties: { status: r.result_status } })) },
+    });
+    // A result in no cluster: a dot in its status colour.
+    const dotColor = ['match', ['get', 'status']];
+    HOME.statuses.forEach((s, i) => dotColor.push(s, HOME.colors[i]));
+    dotColor.push('#999');
+    map.addLayer({ id: 'single', type: 'circle', source: 'results', filter: ['!', ['has', 'point_count']],
+      paint: { 'circle-color': dotColor, 'circle-radius': 5, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+    // Clusters are drawn as donuts; this invisible layer lets querySourceFeatures find them.
+    map.addLayer({ id: 'clusters', type: 'circle', source: 'results', filter: ['has', 'point_count'],
+      paint: { 'circle-opacity': 0, 'circle-radius': 1 } });
+    map.once('idle', () => {
+      const seen = new Set();
+      map.querySourceFeatures('results').forEach(f => {
+        const p = f.properties;
+        if (!p.cluster || seen.has(p.cluster_id)) return;
+        seen.add(p.cluster_id);
+        new mapboxgl.Marker({ element: donut(HOME.statuses.map((s, i) => p['n' + i])) })
+          .setLngLat(f.geometry.coordinates).addTo(map);
+      });
+    });
+  });
+})();
+</script>
 </body>
 </html>
