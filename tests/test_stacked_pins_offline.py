@@ -193,6 +193,16 @@ check("homepage legend links to About PFAS",
 check("map top bar has About PFAS next to Get alerts and Home",
       re.search(r'id="get-alerts-link">Get alerts</a>\s*<a href="/pfas-info">About PFAS</a>\s*<a href="/">Home</a>', map_page)
       is not None)
+# Pin shapes explained (operator 2026-12-03): grey triangle and square in the filters and note bar.
+check("filter bar shows the grey shapes by each source",
+      '<span class="sym sym-tri" aria-hidden="true"></span> Board of Health</label>' in map_page
+      and '<span class="sym sym-sq" aria-hidden="true"></span> Source Discovery</label>' in map_page)
+check("note bar: triangle then Board of Health, square then MassDEP, in the approved words",
+      re.search(r'sym-tri" aria-hidden="true"></span> Board of Health results reflect voluntary and pre-sale residential well tests\.\s*'
+                r'<span class="sym sym-sq" aria-hidden="true"></span> MassDEP Source Discovery results reflect a targeted contamination investigation\s*'
+                r'and are not representative of typical residential well conditions\.', map_page) is not None)
+check("symbols are neutral grey", ".sym-tri { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 10px solid #718096; }" in html
+      and ".sym-sq { width: 9px; height: 9px; background: #718096;" in html)
 api_src = (ROOT / "app/routers/api.py").read_text()
 check("feed carries the well label for both sources",
       '"well_label": well_label(r.street_name, "laserfiche")' in api_src

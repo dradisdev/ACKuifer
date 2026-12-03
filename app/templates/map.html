@@ -46,6 +46,10 @@
     .dot-d { background: #ECC94B; }
     .dot-hd { background: #dd6b20; }
     .dot-hz { background: #e53e3e; }
+    /* Pin shapes in neutral grey: triangle = Board of Health, square = MassDEP */
+    .sym { display: inline-block; vertical-align: -1px; }
+    .sym-tri { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 10px solid #718096; }
+    .sym-sq { width: 9px; height: 9px; background: #718096; border-radius: 1px; }
     /* Map container */
     #map { width: 100%; height: calc(100vh - 220px); min-height: 400px; position: relative; }
     /* Disclaimer footer */
@@ -145,8 +149,8 @@
     <div class="control-group">
       <label>Source:</label>
       <div class="cb-group">
-        <label><input type="checkbox" id="toggle-lf" checked> Board of Health</label>
-        <label><input type="checkbox" id="toggle-sd" checked> Source Discovery</label>
+        <label><input type="checkbox" id="toggle-lf" checked> <span class="sym sym-tri" aria-hidden="true"></span> Board of Health</label>
+        <label><input type="checkbox" id="toggle-sd" checked> <span class="sym sym-sq" aria-hidden="true"></span> Source Discovery</label>
       </div>
     </div>
     <div class="control-group">
@@ -638,9 +642,9 @@ if (_alertNeighborhood) {
 }
 </script>
   <div class="disclaimer-footer">
-    MassDEP Source Discovery results reflect a targeted contamination investigation
+    <span class="sym sym-tri" aria-hidden="true"></span> Board of Health results reflect voluntary and pre-sale residential well tests.
+    <span class="sym sym-sq" aria-hidden="true"></span> MassDEP Source Discovery results reflect a targeted contamination investigation
     and are not representative of typical residential well conditions.
-    Board of Health results reflect voluntary and pre-sale residential well tests.
     <a href="{{ privacy_path }}" style="color:#744210;">Privacy</a> &middot; <a href="{{ terms_path }}" style="color:#744210;">Terms</a>
   </div>
 </body>
