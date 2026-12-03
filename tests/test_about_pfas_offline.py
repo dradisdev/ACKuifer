@@ -57,7 +57,9 @@ mcl, ih = f"{MCL:g}", f"{IH_THRESHOLD:g}"
 check("thresholds on the page are the map's (20 and 90)", (mcl, ih) == ("20", "90"), (mcl, ih))
 check("Non-detect or Detect: up to 20 ppt meets the standard",
       f"<strong>Non-detect</strong> or <strong>Detect</strong> (up to {mcl} ppt): meets the Massachusetts" in flat)
-check("High: above 20 ppt exceeds the standard", f"<strong>High</strong> (above {mcl} ppt): exceeds" in flat)
+check("High: above 20 ppt exceeds the standard, and explains Above MCL",
+      f"<strong>High</strong> (above {mcl} ppt): exceeds" in flat
+      and 'the map marks these "Above MCL", for Maximum Contaminant Level' in flat.replace("&#34;", '"').replace("&quot;", '"'))
 check("Hazard: 90 ppt or more", f"<strong>Hazard</strong> ({ih} ppt or more): the level MassDEP" in flat)
 check("the map classifies the edges the same way",
       classify_result_status(MCL) == "DETECT"
@@ -83,6 +85,13 @@ for r in ABOUT_PFAS_RESOURCES:
           f'<a href="{r["url"]}" target="_blank" rel="noopener">' in page)
 check("five resources", len(ABOUT_PFAS_RESOURCES) == 5, len(ABOUT_PFAS_RESOURCES))
 check("every resource is https", all(r["url"].startswith("https://") for r in ABOUT_PFAS_RESOURCES))
+
+check("airport resource is labelled ACK-PFAS.com, Nantucket Memorial Airport underneath",
+      any(r["label"] == "ACK-PFAS.com" and r["note"] == "Nantucket Memorial Airport" for r in ABOUT_PFAS_RESOURCES))
+check("Toms Way, the Town's spelling", "Toms Way" in flat and "Tom's Way" not in flat.replace("&#39;", "'"))
+check("sign-up button kept", '<a href="/signup" class="btn-secondary">Sign up for PFAS alerts</a>' in page)
+check("admin no longer edits the old PFAS-link fields",
+      "pfas_info_" not in (ROOT / "app/templates/admin.html").read_text())
 
 # 5. No navigation added
 topbar = page.split('<div class="topbar">', 1)[1].split("</div>\n  </div>", 1)[0]

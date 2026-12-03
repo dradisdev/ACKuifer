@@ -283,7 +283,7 @@ ABOUT_PFAS_RESOURCES: tuple = (
     {"label": "Well Testing & Sampling",
      "note": "Town of Nantucket: requirements, including testing before a property sale",
      "url": "https://www.nantucket-ma.gov/3079/Well-Testing-Sampling"},
-    {"label": "PFAS & Water Quality",
+    {"label": "ACK-PFAS.com",
      "note": "Nantucket Memorial Airport",
      "url": "https://www.ack-pfas.com/"},
     {"label": "PFAS in Private Well Drinking Water FAQ",

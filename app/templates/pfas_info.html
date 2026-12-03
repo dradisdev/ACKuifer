@@ -54,6 +54,13 @@
     }
     .faq h4 { font-size: 1rem; color: #1a3a5c; margin: 1.1rem 0 0.3rem; line-height: 1.35; }
     .faq h4:first-of-type { margin-top: 0; }
+    .actions { text-align: center; margin-top: 2rem; }
+    .btn-secondary {
+      display: inline-block; padding: 0.6rem 1.4rem;
+      border: 2px solid #2b6cb0; color: #2b6cb0; border-radius: 6px;
+      text-decoration: none; font-weight: 600; font-size: 0.95rem;
+    }
+    .btn-secondary:hover { background: #ebf4ff; }
     footer {
       text-align: center; margin-top: 2.5rem; padding-top: 1rem;
       border-top: 1px solid #e2e8f0; color: #718096; font-size: 0.8rem;
@@ -84,7 +91,7 @@
         PFAS testing on Nantucket began after firefighting foam used for decades at Nantucket Memorial
         Airport was found in nearby groundwater. Since then, testing has expanded across the island to
         private drinking wells, landfills, wastewater systems and ponds. Several localized hotspots, such
-        as neighborhoods near the airport and Tom's Way, have led to water main extensions or home
+        as neighborhoods near the airport and Toms Way, have led to water main extensions or home
         filtration systems. Many private wells across the island show low or non-detectable levels of PFAS.
       </p>
     </div>
@@ -101,7 +108,8 @@
           <strong>Non-detect</strong> or <strong>Detect</strong> (up to {{ '%g' | format(mcl) }} ppt): meets the Massachusetts
           drinking water standard for PFAS6.</li>
         <li><span class="dot" style="background:{{ statuses['HIGH-DETECT'] }}"></span>
-          <strong>High</strong> (above {{ '%g' | format(mcl) }} ppt): exceeds the Massachusetts standard.</li>
+          <strong>High</strong> (above {{ '%g' | format(mcl) }} ppt): exceeds the Massachusetts standard (the map
+          marks these "Above MCL", for Maximum Contaminant Level).</li>
         <li><span class="dot" style="background:{{ statuses['HAZARD'] }}"></span>
           <strong>Hazard</strong> ({{ '%g' | format(ih_threshold) }} ppt or more): the level MassDEP considers to
           require immediate action.</li>
@@ -167,6 +175,10 @@
         </li>
         {% endfor %}
       </ul>
+    </div>
+
+    <div class="actions">
+      <a href="/signup" class="btn-secondary">Sign up for PFAS alerts</a>
     </div>
 
     <footer>
