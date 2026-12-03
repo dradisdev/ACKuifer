@@ -107,6 +107,17 @@ class Settings(BaseSettings):
     # or one whose pages can't all be read, is held for hand entry.
     laserfiche_report_max_pages: int = 60
     laserfiche_report_page_wait_ms: int = 1500
+    # D-13: how reports are found. "search" (default) asks the portal's own search
+    # service for every document under Property Files whose name contains "PFAS",
+    # whatever folder it is filed in. "folders" is the old walk
+    # (Map / parcel / Well / Reports / year), kept as a fallback.
+    laserfiche_discovery: str = "search"
+    # Results per search-service request, and the pause before each service call.
+    laserfiche_search_page_size: int = 100
+    laserfiche_search_delay_ms: int = 1000
+    # Reports already in seen_documents that may drop out of the search (removed
+    # from the portal, e.g. 303114) before the run is marked degraded.
+    laserfiche_search_known_missing_max: int = 5
     # CATCHUP_RUN=1 starts a full crawl on deploy, outside the schedule (N-11), and
     # records the run as a catch-up. It does not label results (see
     # OLDER_REPORT_MIN_AGE_DAYS).
@@ -164,6 +175,18 @@ REPARSE_MATCH_TOLERANCE_PPT: float = 0.005
 # "degraded" missed some folders and "partial" covered one map, but what they
 # parsed is real.
 NOTIFIABLE_RUN_STATUSES: tuple = ("success", "degraded", "partial")
+
+# D-13: search-based discovery of Laserfiche reports.
+# Names searched for (Laserfiche wildcard syntax), under the Property Files folder.
+LASERFICHE_SEARCH_NAMES: tuple = ("*PFAS*",)
+# Portal path of the Property Files folder (settings.laserfiche_root_folder_id).
+LASERFICHE_PROPERTY_FILES_PATH: str = r"\Department Archive\Health\Property Files"
+# A PFAS-named document is read unless its name holds one of these words
+# (letters, enforcement notices, chain-of-custody forms: not results).
+# Checked 2026-12-02 on all 653 portal names: excludes 3 letters and 2 custody forms.
+LASERFICHE_EXCLUDED_NAME_WORDS: tuple = ("LETTER", "ENFORCEMENT", "CUSTODY")
+# The folder walk (fallback) only reads documents named like this.
+LASERFICHE_FOLDER_WALK_PREFIXES: tuple = ("PFAS_SAMPLING", "PFAS_AND_WELL_SAMPLING")
 
 # Massachusetts PFAS6 maximum contaminant level (ppt)
 MCL: float = 20.0

@@ -3,7 +3,12 @@
 Integrates prototype code from prototype/pfas_monitor/pfas_monitor_v2.py
 and prototype/pfas_monitor/test_report_parser.py.
 
-Traversal hierarchy per PRD Section 4.1:
+Discovery (D-13): by default the portal's own search service lists every
+document under Property Files whose name contains "PFAS", wherever it is filed;
+its folder path gives the map and parcel. The folder walk below
+(LASERFICHE_DISCOVERY=folders) is kept as a fallback.
+
+Folder-walk hierarchy per PRD Section 4.1:
   Property Files/
     Maps 01-09/ → Map 02/, Map 03/, ...
     Maps 10-19/ → Map 10/, Map 11/, ...
@@ -12,6 +17,7 @@ Traversal hierarchy per PRD Section 4.1:
       [Parcel folder]/ → Well/ → Reports/ → 2025/ → PFAS_Sampling_YYYYMMDD
 """
 
+import json
 import logging
 import re
 from datetime import datetime, timedelta
@@ -20,7 +26,11 @@ from typing import Optional
 
 from playwright.sync_api import sync_playwright, Page
 
-from app.config import settings, classify_result_status, FALLBACK_NEIGHBORHOOD, MCL, NOTIFIABLE_RUN_STATUSES, PFAS_COMPOUNDS
+from app.config import (
+    settings, classify_result_status, FALLBACK_NEIGHBORHOOD, MCL, NOTIFIABLE_RUN_STATUSES, PFAS_COMPOUNDS,
+    LASERFICHE_EXCLUDED_NAME_WORDS, LASERFICHE_FOLDER_WALK_PREFIXES, LASERFICHE_PROPERTY_FILES_PATH,
+    LASERFICHE_SEARCH_NAMES,
+)
 from app.database import SessionLocal
 from app.models.results import PfasResult
 from app.models.scraper import SeenDocument, ScrapeRun
@@ -176,6 +186,170 @@ def _navigate_and_wait(
                 f"(last: {label or folder_id}); stopping the run"
             )
     return False
+
+
+# =============================================================================
+# D-13: search-based discovery
+# =============================================================================
+
+_PORTAL_CALL_JS = """async ([svc, body]) => {
+    const r = await fetch('/Portal/' + svc, {method: 'POST',
+        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        body: JSON.stringify(body)});
+    return [r.status, await r.text()];
+}"""
+
+
+def _portal_call(page: Page, svc: str, body: dict) -> Optional[dict]:
+    """POST to one of the portal's JSON services from inside an open portal page.
+
+    Returns the response's "data", or None after the retries fail. A bot check
+    is retried after the usual back-off; if it persists, PortalBlockedError stops
+    the run, as for folder loads.
+    """
+    attempts = 1 + settings.laserfiche_nav_retries
+    blocked = False
+    for attempt in range(1, attempts + 1):
+        page.wait_for_timeout(settings.laserfiche_search_delay_ms)
+        try:
+            status, text = page.evaluate(_PORTAL_CALL_JS, [svc, body])
+            blocked = status in _BLOCK_STATUSES or any(m in text for m in _BLOCK_TEXT_MARKERS)
+            if not blocked and status == 200:
+                return json.loads(text).get("data")
+            error = "blocked by portal bot check (Cloudflare)" if blocked else f"HTTP {status}"
+        except Exception as e:
+            blocked, error = False, str(e)[:200]
+        logger.warning("Portal call %s failed, attempt %d/%d: %s", svc, attempt, attempts, error)
+        if blocked and attempt < attempts:
+            page.wait_for_timeout(settings.laserfiche_block_backoff_seconds * 1000)
+    if blocked:
+        raise PortalBlockedError(f"Portal bot check blocked {svc}; stopping the run")
+    return None
+
+
+def name_is_report(name: str) -> bool:
+    """A searched PFAS document worth reading: not a letter, notice or custody form."""
+    upper = (name or "").upper()
+    return "PFAS" in upper and not any(w in upper for w in LASERFICHE_EXCLUDED_NAME_WORDS)
+
+
+def location_from_path(path: str) -> Optional[tuple[str, str]]:
+    """(map_number, parcel_folder_name) from a document's portal path, as the
+    folder walk would see them: Property Files / Maps NN-NN / <map> / <parcel> / ... / doc.
+
+    The map number is the first number in the map folder's name, as in the walk;
+    _parse_parcel_folder_name then handles sub-maps ("59.4 41") and multi-parcel
+    names. None when the document isn't inside a parcel folder.
+    """
+    root = LASERFICHE_PROPERTY_FILES_PATH.strip("\\").split("\\")
+    parts = (path or "").strip("\\").split("\\")
+    if parts[:len(root)] != root:
+        return None
+    rest = parts[len(root):]  # group, map, parcel, [folders...], document
+    if len(rest) < 4 or not re.match(r"Maps?\s+\d", rest[0], re.IGNORECASE):
+        return None
+    map_match = re.search(r"(\d+)", rest[1])
+    if not map_match:
+        return None
+    return map_match.group(1), rest[2]
+
+
+def _search_documents(page: Page, term: str) -> tuple[int, dict]:
+    """Every document under Property Files whose name matches term.
+
+    Returns (the search's own hit count, {doc_id: name}). Stops early, with
+    fewer than the hit count, if a page of results can't be fetched; the caller
+    marks the run degraded.
+    """
+    syn = f'({{LF:Name="{term}", Type="D"}}) & {{LF:LOOKIN="{LASERFICHE_PROPERTY_FILES_PATH}"}}'
+    found: dict = {}
+    total, uuid, start = None, None, 0
+    while total is None or start < total:
+        body = {
+            "repoName": settings.laserfiche_repo_id, "searchSyn": syn, "searchUuid": uuid,
+            "sortColumn": "", "startIdx": start, "endIdx": start + settings.laserfiche_search_page_size,
+            "getNewListing": uuid is None, "sortOrder": 2, "displayInGridView": False,
+        }
+        data = _portal_call(page, "SearchService.aspx/GetSearchListing", body)
+        if not data or data.get("failed"):
+            logger.error("Search %s failed at result %d: %s", term, start, (data or {}).get("errMsg"))
+            break
+        total, uuid = data.get("hitCount", 0), data.get("searchUUID")
+        rows = data.get("results") or []
+        if not rows:
+            break
+        for row in rows:
+            found[str(row["entryId"])] = row.get("name", "")
+        start += len(rows)
+    logger.info("Search %s: %d of %d documents listed", term, len(found), total or 0)
+    return total or 0, found
+
+
+def _document_path(page: Page, doc_id: str) -> Optional[str]:
+    data = _portal_call(page, "DocumentService.aspx/GetBasicDocumentInfo",
+                        {"repoName": settings.laserfiche_repo_id, "entryId": int(doc_id)})
+    try:
+        return data["metadata"]["path"]
+    except (TypeError, KeyError):
+        return None
+
+
+def _known_doc_ids() -> set:
+    with SessionLocal() as db:
+        rows = db.query(SeenDocument.doc_key).filter(SeenDocument.source == "laserfiche").all()
+    return {r[0] for r in rows}
+
+
+def _discover_by_search(page: Page, stats: dict, map_filter: Optional[str], heartbeat) -> None:
+    """List every PFAS document through the portal search and process the new ones.
+
+    Coverage checks (D-2, D-13): the run is degraded when the search lists fewer
+    documents than its own hit count, when a new document's path can't be read,
+    or when more than laserfiche_search_known_missing_max reports already in
+    seen_documents are missing from the search.
+    """
+    found: dict = {}
+    for term in LASERFICHE_SEARCH_NAMES:
+        total, docs = _search_documents(page, term)
+        if len(docs) < total:
+            stats["short_folders"].append({"name": f"portal search {term}", "collected": len(docs), "expected": total})
+        found.update(docs)
+    stats["search_total"] = len(found)
+
+    known = _known_doc_ids()
+    dropped = sorted(k for k in known if k.isdigit() and k not in found)
+    if dropped:
+        logger.warning("%d known report(s) not in the search: %s", len(dropped), ", ".join(dropped[:50]))
+    if len(dropped) > settings.laserfiche_search_known_missing_max:
+        stats["short_folders"].append({
+            "name": "known reports missing from the portal search",
+            "collected": len(known) - len(dropped), "expected": len(known),
+        })
+
+    excluded = sorted((i for i, n in found.items() if not name_is_report(n)), key=int)
+    stats["excluded_names"] = len(excluded)
+    new = sorted((i for i, n in found.items() if name_is_report(n) and i not in known), key=int)
+    logger.info("Search found %d PFAS documents: %d new, %d excluded by name (letters, forms)",
+                len(found), len(new), len(excluded))
+
+    for doc_id in new:
+        heartbeat()
+        path = _document_path(page, doc_id)
+        if not path:
+            # Not marked seen, so the next run tries again; this run is degraded.
+            logger.error("Report %s (%s): path lookup failed", doc_id, found[doc_id])
+            stats["failed_folders"].append({"id": doc_id, "name": f"report {doc_id} (path lookup failed)"})
+            continue
+        loc = location_from_path(path)
+        if loc is None:
+            # No parcel to place it on: the operator decides in /admin.
+            _hold(stats, doc_id, f"filed outside a parcel folder ({path})", None, None,
+                  _parse_sample_date_from_filename(found[doc_id]), {})
+            continue
+        map_number, parcel_name = loc
+        if map_filter and map_number != map_filter:
+            continue
+        _process_document(page, stats, {"id": doc_id, "name": found[doc_id]}, map_number, parcel_name)
 
 
 # Scroll the folder list one screen down. The list is a PrimeNG virtual
@@ -400,12 +574,16 @@ def _strip_ui_chrome(text: str) -> str:
         text = text.replace(garbage, "")
     # Also strip the zoom/mode block that appears before actual content.
     # Pattern: "2\n" followed by the viewer options then the report text.
+    # D-13: one line per repeat ([^\n]*), not ".*?" under DOTALL: the old nested
+    # lazy pattern backtracked exponentially on a document with none of these
+    # words (a chain-of-custody form hung the parser for over 25 minutes).
+    # Same matches on all 465 saved report texts.
     text = re.sub(
-        r"^2\n(?:.*?\n)*?(?=Massachusetts|Collection|Barnstable|Pace|PFAS|Sample)",
+        r"^2\n(?:[^\n]*\n)*?(?=Massachusetts|Collection|Barnstable|Pace|PFAS|Sample)",
         "",
         text,
         count=1,
-        flags=re.MULTILINE | re.DOTALL,
+        flags=re.MULTILINE,
     )
     return text
 
@@ -818,54 +996,15 @@ def run_laserfiche_scraper(
             ):
                 raise RuntimeError("Failed to navigate to root folder")
 
-            # Get map group folders (Maps 01-09, Maps 10-19, ..., Maps 90-99)
-            root_links = _list_folder(page, "root", stats)
-            map_groups = [
-                l for l in root_links
-                if l["type"] == "folder" and re.match(r"Maps?\s+\d", l["name"], re.IGNORECASE)
-            ]
-            logger.info("Found %d map group folders", len(map_groups))
-
-            for group in map_groups:
-                logger.info("Entering map group: %s", group["name"])
-                if not _navigate_and_wait(page, group["id"], group["name"], stats["failed_folders"]):
-                    continue
-
-                # Get individual map folders within this group
-                group_links = _list_folder(page, group["name"], stats)
-                map_folders = [l for l in group_links if l["type"] == "folder"]
-                logger.info("  %s contains %d map folders", group["name"], len(map_folders))
-
-                for map_folder in map_folders:
-                    # Extract map number from folder name (e.g. "Map 21" → "21")
-                    map_match = re.search(r"(\d+)", map_folder["name"])
-                    if not map_match:
-                        continue
-                    map_number = map_match.group(1)
-
-                    # Apply map filter for testing
-                    if map_filter and map_number != map_filter:
-                        continue
-
-                    logger.info("  Scanning Map %s (%s)", map_number, map_folder["name"])
-                    if not _navigate_and_wait(
-                        page, map_folder["id"], map_folder["name"], stats["failed_folders"]
-                    ):
-                        continue
-
-                    # Get all parcel folders within this map
-                    parcel_links = _list_folder(page, map_folder["name"], stats)
-                    parcel_folders = [l for l in parcel_links if l["type"] == "folder"]
-                    logger.info("    Map %s: %d parcel folders", map_number, len(parcel_folders))
-
-                    for parcel_folder in parcel_folders:
-                        _heartbeat()
-                        _process_parcel(
-                            page, stats,
-                            map_number=map_number,
-                            parcel_name=parcel_folder["name"],
-                            parcel_folder_id=parcel_folder["id"],
-                        )
+            # D-13: search-based discovery by default; the folder walk is the fallback.
+            if settings.laserfiche_discovery == "search":
+                logger.info("Discovery: portal search")
+                _discover_by_search(page, stats, map_filter, _heartbeat)
+            elif settings.laserfiche_discovery == "folders":
+                logger.info("Discovery: folder walk")
+                _discover_by_folders(page, stats, map_filter, _heartbeat)
+            else:
+                raise RuntimeError(f"Unknown LASERFICHE_DISCOVERY {settings.laserfiche_discovery!r}")
 
             browser.close()
 
@@ -929,6 +1068,58 @@ def run_laserfiche_scraper(
     }
 
 
+def _discover_by_folders(page: Page, stats: dict, map_filter: Optional[str], heartbeat) -> None:
+    """The fallback (LASERFICHE_DISCOVERY=folders): walk Maps / map / parcel / Well / Reports / year."""
+    # Get map group folders (Maps 01-09, Maps 10-19, ..., Maps 90-99)
+    root_links = _list_folder(page, "root", stats)
+    map_groups = [
+        l for l in root_links
+        if l["type"] == "folder" and re.match(r"Maps?\s+\d", l["name"], re.IGNORECASE)
+    ]
+    logger.info("Found %d map group folders", len(map_groups))
+
+    for group in map_groups:
+        logger.info("Entering map group: %s", group["name"])
+        if not _navigate_and_wait(page, group["id"], group["name"], stats["failed_folders"]):
+            continue
+
+        # Get individual map folders within this group
+        group_links = _list_folder(page, group["name"], stats)
+        map_folders = [l for l in group_links if l["type"] == "folder"]
+        logger.info("  %s contains %d map folders", group["name"], len(map_folders))
+
+        for map_folder in map_folders:
+            # Extract map number from folder name (e.g. "Map 21" → "21")
+            map_match = re.search(r"(\d+)", map_folder["name"])
+            if not map_match:
+                continue
+            map_number = map_match.group(1)
+
+            # Apply map filter for testing
+            if map_filter and map_number != map_filter:
+                continue
+
+            logger.info("  Scanning Map %s (%s)", map_number, map_folder["name"])
+            if not _navigate_and_wait(
+                page, map_folder["id"], map_folder["name"], stats["failed_folders"]
+            ):
+                continue
+
+            # Get all parcel folders within this map
+            parcel_links = _list_folder(page, map_folder["name"], stats)
+            parcel_folders = [l for l in parcel_links if l["type"] == "folder"]
+            logger.info("    Map %s: %d parcel folders", map_number, len(parcel_folders))
+
+            for parcel_folder in parcel_folders:
+                heartbeat()
+                _process_parcel(
+                    page, stats,
+                    map_number=map_number,
+                    parcel_name=parcel_folder["name"],
+                    parcel_folder_id=parcel_folder["id"],
+                )
+
+
 def _process_parcel(
     page: Page,
     stats: dict,
@@ -981,7 +1172,7 @@ def _process_parcel(
         pfas_docs = [
             l for l in year_links
             if l["type"] == "document"
-            and l["name"].upper().startswith(("PFAS_SAMPLING", "PFAS_AND_WELL_SAMPLING"))
+            and l["name"].upper().startswith(LASERFICHE_FOLDER_WALK_PREFIXES)
         ]
 
         for doc in pfas_docs:

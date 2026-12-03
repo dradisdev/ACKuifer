@@ -135,6 +135,7 @@ def _coverage_problem(db, source: str, latest) -> tuple[Optional[str], Optional[
       - the run itself recorded short or failed folders ("degraded"), or
       - it finished in under deadmans_short_run_ratio of the median duration of
         the successful runs before it (the July 2026 cutoff looked like this).
+        Folder-walk discovery only (D-13).
     """
     from app.models.scraper import ScrapeRun
 
@@ -145,6 +146,11 @@ def _coverage_problem(db, source: str, latest) -> tuple[Optional[str], Optional[
             "The last run did not list every folder: " + (latest.error_message or "no details recorded")
         )
     if source not in settings.deadmans_duration_check_sources:
+        return None, None
+    # D-13: with search discovery a run's length depends on how many new reports
+    # there are, so duration says nothing about coverage. The search's own checks
+    # (listed vs hit count, known reports missing) mark such a run "degraded".
+    if source == "laserfiche" and settings.laserfiche_discovery != "folders":
         return None, None
 
     n = settings.deadmans_duration_baseline_runs
