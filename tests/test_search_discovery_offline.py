@@ -185,6 +185,72 @@ def main() -> int:
     check("cleanup still trims the viewer block", lf._strip_ui_chrome(report).startswith("x\nMassachusetts"),
           repr(lf._strip_ui_chrome(report)))
 
+    # 11) per-report time limit (backstop)
+    import re
+    settings.laserfiche_report_parse_time_limit_s = 1
+    runaway = re.compile(r"^2\n(?:.*?\n)*?(?=Massachusetts)", re.M | re.S)  # the pre-fix pattern
+    t0 = time.time()
+    try:
+        with lf._text_parse_time_limit():
+            runaway.sub("", "2\n" + "\n".join("x" * 5 for _ in range(80)) + "\n", count=1)
+        stopped = False
+    except lf.ReportTimeLimit:
+        stopped = True
+    check("parse time limit stops a runaway regex", stopped and time.time() - t0 < 5, f"{time.time() - t0:.1f}s")
+    with lf._text_parse_time_limit():
+        quick = lf._strip_ui_chrome("2\nPFAS ok\n")
+    check("parse time limit leaves normal parsing alone", quick == "PFAS ok\n", repr(quick))
+
+    try:
+        lf._check_deadline(time.monotonic() - 1, "page 3 of 5")
+        hit = False
+    except lf.ReportTimeLimit as e:
+        hit = "page 3 of 5" in str(e)
+    check("browser deadline names the step it stopped at", hit)
+    lf._check_deadline(None, "x")  # no deadline: no-op
+
+    class PagedViewer:
+        clicks = 0
+        def query_selector(self, sel):
+            return self
+        def is_visible(self):
+            return True
+        def click(self):
+            PagedViewer.clicks += 1
+        def wait_for_timeout(self, ms):
+            pass
+        def inner_text(self, sel):
+            return "body"
+    try:
+        lf._collect_pages(PagedViewer(), "x\n / 5 \nreport", time.monotonic() - 1)
+        stopped = False
+    except lf.ReportTimeLimit:
+        stopped = True
+    check("page reading stops at the deadline", stopped and PagedViewer.clicks == 0, PagedViewer.clicks)
+
+    # a report that hits the limit is held, and the run carries on
+    class FakeSession:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def query(self, *a): return self
+        def filter_by(self, **k): return self
+        def first(self): return None
+        def add(self, row): pass
+        def commit(self): pass
+    held = []
+    real_session, real_parse, real_hold = lf.SessionLocal, lf._parse_report, lf._hold
+    lf.SessionLocal = FakeSession
+    def slow_report(page, doc_id):
+        raise lf.ReportTimeLimit("reading took over 300 s (stopped at page 9 of 40)")
+    lf._parse_report = slow_report
+    lf._hold = lambda stats, doc_id, reason, *a: held.append((doc_id, reason))
+    stats = {"new_docs_found": 0, "new_docs_parsed": 0, "parse_errors": 0, "errors": [],
+             "failed_folders": [], "short_folders": []}
+    lf._process_document(None, stats, {"id": "500", "name": "PFAS_WQ_Sampling_20260601"}, "21", "21 140")
+    lf.SessionLocal, lf._parse_report, lf._hold = real_session, real_parse, real_hold
+    check("report over the limit is held with the reason", held == [("500", "reading took over 300 s (stopped at page 9 of 40)")], held)
+    check("time limit doesn't degrade the run", lf._final_status(stats, None)[0] == "success", stats)
+
     print(f"\n{len(failures)} failure(s)" if failures else "\nALL PASS")
     return 1 if failures else 0
 

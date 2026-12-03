@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     # or one whose pages can't all be read, is held for hand entry.
     laserfiche_report_max_pages: int = 60
     laserfiche_report_page_wait_ms: int = 1500
+    # D-13 backstop: a report that takes longer is held for hand entry.
+    # Browser steps: the longest normal read is ~60 pages x 1.5 s plus loads.
+    laserfiche_report_time_limit_s: int = 300
+    # Pure-Python text parsing normally takes milliseconds.
+    laserfiche_report_parse_time_limit_s: int = 30
     # D-13: how reports are found. "search" (default) asks the portal's own search
     # service for every document under Property Files whose name contains "PFAS",
     # whatever folder it is filed in. "folders" is the old walk
