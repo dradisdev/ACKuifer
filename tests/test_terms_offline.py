@@ -130,6 +130,9 @@ check("homepage sources line is plain text",
 check("homepage footer agreement line",
       f'By using ACKuifer, you agree to our <a href="{TERMS_PATH}">Terms of Use</a>.' in home)
 check("homepage mini-map can't be moved", "interactive: false" in home)
+check("mini-map label says Tap on touch screens, Click with a mouse",
+      '<span class="on-touch">Tap</span><span class="on-mouse">Click</span> to open the map' in home
+      and "@media (hover: hover) and (pointer: fine)" in home)
 check("homepage mini-map gets the Mapbox token",
       f'"{settings.mapbox_public_token}"' in home if settings.mapbox_public_token else "accessToken" in home)
 
