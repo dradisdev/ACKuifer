@@ -65,3 +65,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on staging (restore rehearsed); production run follows D-11's correction at the second promotion
 - 2026-11-30 — D-10: paused — production runbooks for Dec 7, the second promotion and launch written and reviewed; guard pre-flight updated for the new scripts; waiting on the Dec 1 crawl to re-check what it adds
   Resume: see "Resume here" under D-10 in FINISH_PLAN.md
+- 2026-12-02 — D-13: paused — search discovery, per-report time limit and held-alert log lines on staging; staging backlog run and reconciliation passed, close-out and PRD update next
+  Resume: see "Resume here" under D-13 in FINISH_PLAN.md
