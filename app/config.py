@@ -442,11 +442,48 @@ STREET_NAME_DISPLAY_CORRECTIONS: dict = {
     # Wrong suffix (the other street does not exist)
     "Long Pond Road": "Long Pond Drive",
     "Shawkemo Hills Road": "Shawkemo Hills Lane",
-    # Typo (both spellings resolve to the same place)
-    "Briar Patch Road": "Brier Patch Road",
+    # Typo. D-14 (operator 2026-12-03): the Town spells it Briar Patch Road, so the
+    # D-8 direction is reversed.
+    "Brier Patch Road": "Briar Patch Road",
     # Free text after the street
     "Camp Richard - well 1": "Camp Richard",
     "Rugged Road - Main House -": "Rugged Road",
+    # D-14 (operator 2026-12-03), checked against the Town's parcel street list.
+    # Letter prefixes spelled out (same street; W Miacomet Road stays a Road):
+    "N Swift Rock Road": "North Swift Rock Road",
+    "N. Pasture Lane": "North Pasture Lane",
+    "S. Valley Road": "South Valley Road",
+    "W Miacomet Road": "West Miacomet Road",
+    # Apostrophes
+    "Scott's Way": "Scotts Way",
+    "Rainbow's End": "Rainbows End",
+    # Typos and leftovers
+    "R. South Shore Road": "South Shore Road",
+    "Fairfield Steet": "Fairfield Street",
+    "Old Habor Road": "Old Harbor Road",
+    "Poplis Road": "Polpis Road",
+    "Orkorwaw Avenue": "Okorwaw Avenue",
+    "Claredon Street": "Clarendon Street",
+    "Goldstar Drive": "Gold Star Drive",
+    "Masaquet Avenue": "Massaquet Avenue",
+    "Pondview Drive": "Pond View Drive",
+    "Quaise Pasture Road": "Quaise Pastures Road",
+    "Swayze Drive": "Swayzes Drive",
+    # Operator's calls
+    "B Correia Lane": "Correia Lane",
+    "Barret Farm Road": "Barrett Farm Road",
+    "Berkley Street": "Berkeley Street",
+    "Flintrock Road": "Flintlock Road",
+    "Golf View Drive": "Golfview Drive",
+    "Eel Pond Road": "Eel Point Road",
+}
+# D-14 (operator 2026-12-03): a misspelling that could be either of two real streets,
+# settled by the result's neighborhood. Any other neighborhood is left as it is
+# (and flagged to the operator). Display only, like the list above.
+STREET_NAME_BY_NEIGHBORHOOD: dict = {
+    "Polchick Avenue": {"Surfside": "Pochick Avenue", "Sconset": "Pochick Street"},
+    "Polchick Street": {"Surfside": "Pochick Avenue", "Sconset": "Pochick Street"},
+    "Polchick": {"Surfside": "Pochick Avenue", "Sconset": "Pochick Street"},
 }
 
 # Fallback neighborhood for unresolved parcels

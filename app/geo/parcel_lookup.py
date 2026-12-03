@@ -130,6 +130,12 @@ def parcel_street_name(map_number: str, parcel_number: str) -> Optional[str]:
     return None
 
 
+def town_street_names() -> frozenset:
+    """Every street name in the Town's parcel street index (D-14: the reference spellings)."""
+    _load()
+    return frozenset(v for v in _parcel_streets.values() if v)
+
+
 def parcels_by_street() -> dict:
     """{street name: [(lat, lng) centroid of each parcel on it]} from the street index.
 

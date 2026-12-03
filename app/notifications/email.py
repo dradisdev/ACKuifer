@@ -67,13 +67,14 @@ def _format_value(pfas6_sum) -> str:
 def _result_to_email_row(result, source: str) -> dict:
     """Normalize a PfasResult or SourceDiscoveryResult into a dict for the email template."""
     if source == "laserfiche":
-        street = normalize_street_name(strip_unit_designator(result.street_name)) or "Unknown location"
+        street = normalize_street_name(strip_unit_designator(result.street_name),
+                                       result.neighborhood) or "Unknown location"
         doc_url = (
             f"https://portal.laserfiche.com/Portal/DocView.aspx"
             f"?id={result.laserfiche_doc_id}&repo=r-ec7bdbfe"
         )
     else:
-        street = normalize_street_name(_clean_sd_street_name(result.sample_location))
+        street = normalize_street_name(_clean_sd_street_name(result.sample_location), result.neighborhood)
         doc_url = result.source_doc_url.split("#")[0] if result.source_doc_url else None
 
     pfas6 = float(result.pfas6_sum) if result.pfas6_sum is not None else 0.0

@@ -87,6 +87,8 @@ _mod("app.config", PRIVACY_PATH="/privacy", TERMS_PATH="/terms", FEED_PRIVATE_FI
      OLDER_REPORT_MIN_AGE_DAYS=MIN_AGE, STREET_SUFFIXES=_config_constant("STREET_SUFFIXES"),
      STREET_NAME_CORRECTIONS=_config_constant("STREET_NAME_CORRECTIONS"),
      STREET_NAME_DISPLAY_CORRECTIONS=_config_constant("STREET_NAME_DISPLAY_CORRECTIONS"),
+     STREET_NAME_BY_NEIGHBORHOOD=_config_constant("STREET_NAME_BY_NEIGHBORHOOD"),
+     NEIGHBORHOODS=_config_constant("NEIGHBORHOODS"),
      settings=settings)
 _mod("app.database", get_db=lambda: None, SessionLocal=_no_db)
 _mod("app.models")
@@ -95,7 +97,8 @@ _mod("app.models.site_config", SiteConfig=SiteConfig)
 _mod("app.models.users", User=object, Subscription=object)
 _mod("app.geo")
 _mod("app.geo.parcel_lookup",
-     lookup_parcel=lambda m, p: (41.28, -70.05), parcel_street_name=lambda m, p: None)
+     lookup_parcel=lambda m, p: (41.28, -70.05), parcel_street_name=lambda m, p: None,
+     town_street_names=lambda: frozenset())  # D-14 suffix rule: tested in test_street_names_offline.py
 _mod("app.routers")
 _mod("app.notifications")
 _mod("app.scrapers")

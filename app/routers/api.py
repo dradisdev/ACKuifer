@@ -286,11 +286,12 @@ def get_results(
         # of the folder identifies the property even when the PDF doesn't —
         # look the street name up from the same parcel index that produced
         # the coordinates.
-        street_name = normalize_street_name(strip_unit_designator(r.street_name)) if r.street_name else None
+        street_name = (normalize_street_name(strip_unit_designator(r.street_name), r.neighborhood)
+                       if r.street_name else None)
         if not street_name:
             # D-14: also when the stored name was only a well label ("#2").
             street_name = normalize_street_name(strip_unit_designator(
-                parcel_street_name(resolved_map, resolved_parcel)))
+                parcel_street_name(resolved_map, resolved_parcel)), r.neighborhood)
         results.append({
             "id": str(r.id),
             "source": "laserfiche",
@@ -336,7 +337,7 @@ def get_results(
             "lat": float(r.latitude),
             "lng": float(r.longitude),
             "neighborhood": r.neighborhood,
-            "street_name": normalize_street_name(_clean_sd_street_name(r.sample_location)),
+            "street_name": normalize_street_name(_clean_sd_street_name(r.sample_location), r.neighborhood),
             "pfas6_sum": float(r.pfas6_sum) if r.pfas6_sum is not None else None,
             "result_status": r.result_status,
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,

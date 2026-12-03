@@ -33,11 +33,16 @@ def _config_constant(name):
 
 cfg = types.ModuleType("app.config")
 for name in ("STREET_SUFFIXES", "STREET_NAME_CORRECTIONS", "STREET_NAME_DISPLAY_CORRECTIONS",
-             "REPARSE_MATCH_TOLERANCE_PPT"):
+             "STREET_NAME_BY_NEIGHBORHOOD", "NEIGHBORHOODS", "REPARSE_MATCH_TOLERANCE_PPT"):
     setattr(cfg, name, _config_constant(name))
 sys.modules["app"] = types.ModuleType("app")
 sys.modules["app.config"] = cfg
 sys.modules["app.geo"] = types.ModuleType("app.geo")
+# D-14 suffix rule: the Town's street list from the same data file, without shapely.
+_pl = types.ModuleType("app.geo.parcel_lookup")
+_pl.town_street_names = lambda: frozenset(
+    v for v in __import__("json").load(open(ROOT / "data/parcel_streets.json")).values() if v)
+sys.modules["app.geo.parcel_lookup"] = _pl
 for mod, path in (("app.geo.street_names", "app/geo/street_names.py"),
                   ("app.scrapers.reparse_check", "app/scrapers/reparse_check.py")):
     spec = importlib.util.spec_from_file_location(mod, ROOT / path)

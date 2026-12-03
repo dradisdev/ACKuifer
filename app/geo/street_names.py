@@ -20,7 +20,16 @@ Mechanical rules only, no guessing:
   - known corrections from STREET_NAME_CORRECTIONS ("5th Way" -> "Fifth Way"),
     also applied to search;
   - operator-decided D-8 corrections from STREET_NAME_DISPLAY_CORRECTIONS
-    ("Quidnet" -> "Quidnet Road", "Lover's Lane" -> "Lovers Lane"), display only.
+    ("Quidnet" -> "Quidnet Road", "Lover's Lane" -> "Lovers Lane"), display only;
+  - D-14: a misspelling of one of two real streets, settled by the result's
+    neighborhood (STREET_NAME_BY_NEIGHBORHOOD; "Polchick Avenue" in Surfside ->
+    "Pochick Avenue"); without a listed neighborhood it is left as it is;
+  - D-14: a name with no street suffix that matches exactly one street in the Town's
+    parcel street list once a suffix is added ("Oak Hollow" -> "Oak Hollow Lane").
+    Two or more matches ("Miacomet": Avenue and Road) leave it as it is, so
+    different real streets are never merged. A neighborhood name ("Nantucket",
+    "Sconset", "Polpis") is never given a suffix: it may mean the place, not the
+    street (those go through the operator, as in D-8).
 
 Anything not listed is left as it is; new judgement cases go through the operator.
 """
@@ -28,7 +37,13 @@ Anything not listed is left as it is; new judgement cases go through the operato
 import re
 from typing import Optional
 
-from app.config import STREET_NAME_CORRECTIONS, STREET_NAME_DISPLAY_CORRECTIONS, STREET_SUFFIXES
+from app.config import (
+    NEIGHBORHOODS,
+    STREET_NAME_BY_NEIGHBORHOOD,
+    STREET_NAME_CORRECTIONS,
+    STREET_NAME_DISPLAY_CORRECTIONS,
+    STREET_SUFFIXES,
+)
 
 _LEADING_FRACTION = re.compile(r"^\d+/\d+\s+")
 _WELL_LABEL = re.compile(r"^(?:#\s*\d+[A-Za-z]?\b\s*)+")
@@ -38,6 +53,9 @@ _ONLY_NUMBER = re.compile(r"^[#\d\s/]+[A-Za-z]?$")
 _PARCEL_TAG = re.compile(r"\s+m\s*/\s*p\b.*$", re.I)
 _TRAILING_TOWN = re.compile(r",?\s+nantucket\b.*$", re.I)
 _TRAILING_PAREN = re.compile(r"(\s+\([^)]*\))$")
+_SUFFIX_WORDS = frozenset(v.lower() for v in STREET_SUFFIXES.values())
+_PLACE_NAMES = frozenset(n.lower() for n in NEIGHBORHOODS)
+_BY_NEIGHBORHOOD = {k.lower(): v for k, v in STREET_NAME_BY_NEIGHBORHOOD.items()}
 _CORRECTIONS = {k.lower(): v for k, v in
                 {**STREET_NAME_CORRECTIONS, **STREET_NAME_DISPLAY_CORRECTIONS}.items()}
 
@@ -48,8 +66,27 @@ def _fix_case(word: str) -> str:
     return word
 
 
-def normalize_street_name(name: Optional[str]) -> Optional[str]:
-    """Return the standard spelling of a street name (None/empty passes through)."""
+def _add_unique_suffix(core: str) -> str:
+    """D-14: "Oak Hollow" -> "Oak Hollow Lane" when exactly one Town street fits."""
+    words = core.split()
+    if not words or words[-1].lower() in _SUFFIX_WORDS or core.lower() in _PLACE_NAMES:
+        return core
+    from app.geo.parcel_lookup import town_street_names  # lazy: loads the parcel data
+    town = town_street_names()
+    if core in town:
+        return core
+    prefix = core.lower() + " "
+    fits = [t for t in town
+            if t.lower().startswith(prefix) and len(t.split()) == len(words) + 1
+            and t.split()[-1].lower() in _SUFFIX_WORDS]
+    return fits[0] if len(fits) == 1 else core
+
+
+def normalize_street_name(name: Optional[str], neighborhood: Optional[str] = None) -> Optional[str]:
+    """Return the standard spelling of a street name (None/empty passes through).
+
+    `neighborhood` (the result's) settles the few names in STREET_NAME_BY_NEIGHBORHOOD.
+    """
     if not name:
         return name
     s = " ".join(name.split())
@@ -73,6 +110,8 @@ def normalize_street_name(name: Optional[str]) -> Optional[str]:
             words[-1] = full
     core = " ".join(words)
     core = _CORRECTIONS.get(core.lower(), core)
+    core = _BY_NEIGHBORHOOD.get(core.lower(), {}).get(neighborhood or "", core)
+    core = _add_unique_suffix(core)
     return core + tail
 
 
