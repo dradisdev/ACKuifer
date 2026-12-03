@@ -16,10 +16,6 @@
     }
     .topbar h1 { font-size: 1.1rem; font-weight: 700; }
     .topbar h1 a { color: #fff; text-decoration: none; }
-    .topbar-actions a {
-      color: #fff; text-decoration: none; font-size: 0.85rem;
-      padding: 0.35rem 0.7rem; border: 1px solid rgba(255,255,255,0.4); border-radius: 4px;
-    }
     .container { max-width: 640px; margin: 0 auto; padding: 2rem 1.5rem; }
     h2 { font-size: 1.5rem; color: #1a3a5c; margin-bottom: 0.5rem; }
     .intro { color: #4a5568; font-size: 0.95rem; margin-bottom: 2rem; }
@@ -46,9 +42,6 @@
 <body>
   <div class="topbar">
     <h1><a href="/">ACKuifer</a></h1>
-    <div class="topbar-actions">
-      <a href="/map">Map</a>
-    </div>
   </div>
 
   <div class="container">
@@ -69,25 +62,8 @@
         message, the page you sent it from, and your email address if you give one.
       </p>
       <p>
-        Addresses you type into the map search are sent to OpenStreetMap's address finder to find
+        Addresses you type into the address search are sent to OpenStreetMap's address finder to find
         that spot on the map. ACKuifer does not store or retain this information.
-      </p>
-    </div>
-
-    <div class="section">
-      <h3>About the data on ACKuifer</h3>
-      <p>
-        The test results on ACKuifer come from public records published by the Town of Nantucket
-        Board of Health and the Massachusetts Department of Environmental Protection (MassDEP).
-        We show each result on the map at its property's location, labeled by street name, and we
-        report results as they appear in those records. ACKuifer does not conduct any testing.
-        We exist entirely to make it easier for people on Nantucket to access and make sense of
-        public data.
-      </p>
-      <p>
-        If you believe a result is shown incorrectly, or you have a concern about how information
-        related to your property appears, please contact us at <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>. We read every message and
-        will correct any errors we find.
       </p>
     </div>
 
@@ -104,7 +80,7 @@
       <p>
         A few trusted services keep the site running. Railway hosts the site and its database,
         Resend delivers our emails, Mapbox provides the map images your browser loads, and
-        OpenStreetMap finds addresses typed into the map search. To understand how the site is
+        OpenStreetMap finds addresses typed into the address search. To understand how the site is
         used, we count visits with Plausible, which doesn't use cookies or collect personal
         information.
       </p>
@@ -134,7 +110,7 @@
 
     <footer>
       ACKuifer is independently operated and is not affiliated with the Town of Nantucket.
-      <a href="/pfas-info">Learn about PFAS</a>
+      <a href="{{ terms_path }}">Terms of Use</a>
     </footer>
   </div>
 </body>

@@ -53,7 +53,7 @@ def environment(name):
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "search_handoff.html",
               "_analytics.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
-check("found the 10 public pages", len(public) == 10, public)
+check("found the 11 public pages", len(public) == 11, public)
 ENVS = (map_router.templates, signup_router.templates, main.templates)
 
 
@@ -96,7 +96,7 @@ for name, key in (("confirm_success.html", "signup_confirmed"),
     check(f"{name}: success sends {ANALYTICS_EVENTS[key]}", ok_events == [ANALYTICS_EVENTS[key]], ok_events)
     bad = fired(render(name, success=False, error="x"))
     check(f"{name}: failure sends no event", bad == [], bad)
-for name in ("index.html", "map.html", "signup.html", "manage.html", "privacy.html", "pfas_info.html"):
+for name in ("index.html", "map.html", "signup.html", "manage.html", "privacy.html", "terms.html", "pfas_info.html"):
     check(f"{name}: no event on load", fired(render(name, map_router.templates)) == [])
 check("an unsubscribe link with a bad token sends no event",
       fired(TestClient(main.app).get("/unsubscribe/not-a-token").text) == [])
@@ -136,7 +136,7 @@ digest = email._build_digest_html("Madaket", [row], f"{settings.base_url}/unsubs
 links = re.findall(r'href="([^"]+)"', digest)
 ours = [u for u in links if u.startswith(settings.base_url)]
 tags = "utm_source=digest&amp;utm_medium=email"
-check("digest has its six links to our site", len(ours) == 6, ours)
+check("digest has its seven links to our site", len(ours) == 7, ours)
 check("every one is tagged", all(u.endswith(tags) for u in ours), ours)
 check("token links keep their token",
       f"{settings.base_url}/manage?token=M&amp;{tags}" in ours

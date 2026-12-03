@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.config import (
+    FEED_PRIVATE_FIELDS,
     LAB_ESTIMATE_NOTE,
     OLDER_REPORT_LABEL,
     OLDER_REPORT_MIN_AGE_DAYS,
@@ -371,6 +372,12 @@ def get_results(
             gid = group[0]["id"]
             for r in group:
                 r["retest_group_id"] = gid
+
+    # Map and parcel numbers identify a property, and the map doesn't use them:
+    # they were needed only for the retest grouping above, so they stay off the feed.
+    for r in results:
+        for key in FEED_PRIVATE_FIELDS:
+            r.pop(key, None)
 
     return results
 

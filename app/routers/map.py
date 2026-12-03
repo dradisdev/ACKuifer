@@ -10,7 +10,19 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app import analytics, environment
-from app.config import NEIGHBORHOOD_VIEW_ZOOM, PRIVACY_PATH, SEARCH_HANDOFF_KEY, SEARCH_HANDOFF_MAX_AGE_MS, settings
+from app.config import (
+    HOME_MAP_BOUNDS,
+    HOME_MAP_CLUSTER_RADIUS_PX,
+    HOME_MAP_PADDING_PX,
+    NEIGHBORHOOD_VIEW_ZOOM,
+    PRIVACY_PATH,
+    REPORT_LINK_NOTE,
+    SEARCH_HANDOFF_KEY,
+    SEARCH_HANDOFF_MAX_AGE_MS,
+    STATUS_COLORS,
+    TERMS_PATH,
+    settings,
+)
 from app.geo.island import nominatim_viewbox
 from app.geo.neighborhood import lookup_neighborhood, neighborhood_view
 from app.geo.street_names import apply_search_corrections
@@ -21,10 +33,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["pages"])
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["privacy_path"] = PRIVACY_PATH
+templates.env.globals["terms_path"] = TERMS_PATH
 analytics.register(templates)
 environment.register(templates)
 templates.env.globals["search_handoff_key"] = SEARCH_HANDOFF_KEY
 templates.env.globals["search_handoff_max_age_ms"] = SEARCH_HANDOFF_MAX_AGE_MS
+templates.env.globals["report_link_note"] = REPORT_LINK_NOTE
 
 # Search only inside the island box (D-11: the old box stopped at 41.34 and
 # left out Wauwinet and Great Point).
@@ -66,7 +80,17 @@ def _nominatim_search(address: str) -> list:
 
 @router.get("/", response_class=HTMLResponse)
 def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "mapbox_token": settings.mapbox_public_token,
+        "home_map": {
+            "bounds": HOME_MAP_BOUNDS,
+            "padding": HOME_MAP_PADDING_PX,
+            "cluster_radius": HOME_MAP_CLUSTER_RADIUS_PX,
+            "colors": list(STATUS_COLORS.values()),
+            "statuses": list(STATUS_COLORS.keys()),
+        },
+    })
 
 
 def _map_url(neighborhood: str = "") -> str:
