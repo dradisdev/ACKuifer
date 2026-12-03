@@ -6,7 +6,7 @@ Checks:
   3. every public page links to the terms page (admin pages don't); every email footer does
   4. the homepage: search posts to /search, links to the map and sign-up, no "Get alerts",
      footer agreement line
-  5. map popups and the results table carry the report-link note
+  5. map popups carry the report-link note; the results table doesn't
   6. /api/results leaves out map and parcel numbers (the server still uses them for retests)
 
 Run: python3 tests/test_terms_offline.py
@@ -137,8 +137,10 @@ check("homepage mini-map gets the Mapbox token",
 map_html = client.get("/map").text
 check("map page carries the note text", REPORT_LINK_NOTE.replace("'", "\\u0027") in map_html
       or REPORT_LINK_NOTE in map_html)
-check("popup and table both show the note under the report link",
-      map_html.count('</a><span class="report-note">${REPORT_NOTE}</span>') == 2)
+check("popup shows the note under the report link; the results table doesn't",
+      map_html.count('</a><span class="report-note">${REPORT_NOTE}</span>') == 1
+      and 'View report</a><span class="report-note">' in map_html
+      and '>Report</a>` : ' in map_html)
 
 
 # 6. The results feed leaves out map and parcel numbers, and retests still group
