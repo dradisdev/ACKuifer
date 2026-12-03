@@ -277,6 +277,9 @@ PLAUSIBLE_SCRIPT_URL: str = "https://plausible.io/js/pa-eTJy6j8zusgKo_KEKoIxn.js
 # Pages load analytics only in this Railway environment (never staging or local).
 RAILWAY_ENVIRONMENT_ENV_VAR: str = "RAILWAY_ENVIRONMENT_NAME"
 PLAUSIBLE_ENVIRONMENT_NAME: str = "production"
+# Every page title gets this suffix only in the staging Railway environment.
+STAGING_ENVIRONMENT_NAME: str = "staging"
+STAGING_TITLE_SUFFIX: str = "-staging"
 # Custom event names. Each must match a goal in the Plausible dashboard exactly.
 ANALYTICS_EVENTS: dict = {
     "signup_submit": "Signup Submit",

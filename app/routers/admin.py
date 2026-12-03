@@ -17,6 +17,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import environment
 from app.config import (
     DISCREPANCY_ACCEPTED_KEY_PREFIX,
     DISCREPANCY_TOLERANCE_PPT,
@@ -39,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 templates = Jinja2Templates(directory="app/templates")
+environment.register(templates)
 
 # Simple session store: token -> expiry timestamp
 _sessions: dict[str, datetime] = {}

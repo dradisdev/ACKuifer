@@ -13,7 +13,7 @@ from app.secret_guard import enforce_secrets
 # S-1: on Railway, refuse to start without a real ADMIN_PASSWORD and SECRET_KEY.
 enforce_secrets("web")
 
-from app import analytics  # noqa: E402
+from app import analytics, environment  # noqa: E402
 from app.config import NOT_FOUND_PLAIN_PREFIXES, PRIVACY_PATH  # noqa: E402
 from app.routers import admin, api, map, signup  # noqa: E402
 
@@ -22,6 +22,7 @@ app = FastAPI(title="ACKuifer", version="1.0.0")
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["privacy_path"] = PRIVACY_PATH
 analytics.register(templates)
+environment.register(templates)
 
 
 @app.exception_handler(StarletteHTTPException)
