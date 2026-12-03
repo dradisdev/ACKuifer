@@ -61,8 +61,10 @@ def send_held_alert(db) -> int:
     """
     from app.notifications.email import send_held_reports_alert
 
-    new = [row for row in _held_rows(db) if not _details(row).get("alerted")]
+    held = _held_rows(db)
+    new = [row for row in held if not _details(row).get("alerted")]
     if not new:
+        logger.info("Held-report alert: nothing new to send (%d held, all already announced)", len(held))
         return 0
     if not send_held_reports_alert([(row.doc_key, _details(row).get("reason", "")) for row in new]):
         logger.error("Held-report alert was not sent; will retry next run")
@@ -70,6 +72,7 @@ def send_held_alert(db) -> int:
     for row in new:
         row.error_message = json.dumps({**_details(row), "alerted": True})
     db.commit()
+    logger.info("Held-report alert sent for %d report(s) (%d held in all)", len(new), len(held))
     return len(new)
 
 
