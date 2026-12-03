@@ -286,9 +286,11 @@ def get_results(
         # of the folder identifies the property even when the PDF doesn't —
         # look the street name up from the same parcel index that produced
         # the coordinates.
-        street_name = normalize_street_name(strip_unit_designator(
-            r.street_name or parcel_street_name(resolved_map, resolved_parcel)
-            ))
+        street_name = normalize_street_name(strip_unit_designator(r.street_name)) if r.street_name else None
+        if not street_name:
+            # D-14: also when the stored name was only a well label ("#2").
+            street_name = normalize_street_name(strip_unit_designator(
+                parcel_street_name(resolved_map, resolved_parcel)))
         results.append({
             "id": str(r.id),
             "source": "laserfiche",
