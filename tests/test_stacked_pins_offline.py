@@ -201,6 +201,9 @@ check("note bar: triangle then Board of Health, square then MassDEP, in the appr
       re.search(r'sym-tri" aria-hidden="true"></span> Board of Health results reflect voluntary and pre-sale residential well tests\.\s*'
                 r'<span class="sym sym-sq" aria-hidden="true"></span> MassDEP Source Discovery results reflect a targeted contamination investigation\s*'
                 r'and are not representative of typical residential well conditions\.', map_page) is not None)
+check("note bar: Privacy and Terms on their own line after the MassDEP sentence",
+      re.search(r'typical residential well conditions\.\s*<div class="note-links"><a href="/privacy"[^>]*>Privacy</a> &middot; <a href="/terms"[^>]*>Terms</a></div>', map_page)
+      is not None)
 check("symbols are neutral grey", ".sym-tri { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 10px solid #718096; }" in html
       and ".sym-sq { width: 9px; height: 9px; background: #718096;" in html)
 api_src = (ROOT / "app/routers/api.py").read_text()
