@@ -140,9 +140,10 @@ check("homepage mini-map gets the Mapbox token",
 map_html = client.get("/map").text
 check("map page carries the note text", REPORT_LINK_NOTE.replace("'", "\\u0027") in map_html
       or REPORT_LINK_NOTE in map_html)
-check("popup shows the note under the report link; the results table doesn't",
-      map_html.count('</a><span class="report-note">${REPORT_NOTE}</span>') == 1
-      and 'View report</a><span class="report-note">' in map_html
+# F-7: once per popup, under the list of results; never in the results table.
+check("popup shows the note once, under the list; the results table doesn't",
+      map_html.count('<span class="report-note">${REPORT_NOTE}</span>') == 1
+      and "const note = spot.some(r => r.source_doc_url) ? `<span class=\"report-note\">${REPORT_NOTE}</span>`" in map_html
       and '>Report</a>` : ' in map_html)
 
 

@@ -87,6 +87,17 @@
     .popup-note { font-size: 0.75rem; color: #4a5568; }
     /* F-2: one small grey line under the report link in map popups */
     .report-note { display: block; font-size: 0.72rem; color: #718096; line-height: 1.35; }
+    /* F-7: several results at one spot share a pin and a popup */
+    /* No position here: Mapbox's .mapboxgl-marker (absolute) places the pin and anchors the count. */
+    .spot-pin { width: 14px; height: 14px; cursor: pointer; }
+    .spot-count {
+      position: absolute; top: -8px; right: -9px; min-width: 14px; height: 14px; padding: 0 3px;
+      border-radius: 7px; background: #fff; border: 1px solid #1a3a5c; color: #1a3a5c;
+      font-size: 9px; font-weight: 700; line-height: 12px; text-align: center;
+    }
+    .popup-count { font-size: 0.75rem; color: #4a5568; }
+    .popup-list { max-height: 50vh; overflow-y: auto; }
+    .popup-entry + .popup-entry { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; }
     .popup-debug { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #999; font-family: monospace; }
     /* Admin debug toggle button */
     #debug-toggle-btn {
@@ -297,7 +308,7 @@ setTimeout(() => scrollHint.style.transition = 'opacity 1s', 3000);
 setTimeout(() => scrollHint.style.opacity = '0', 4000);
 setTimeout(() => scrollHint.remove(), 5000);
 // Create marker element
-function makeMarker(result) {
+function makeShape(result) {
   const el = document.createElement('div');
   const size = 14;
   const color = STATUS_COLORS[result.result_status] || '#999';
@@ -309,6 +320,37 @@ function makeMarker(result) {
     el.style.cssText = `width:${size}px;height:${size}px;background:${color};cursor:pointer;border-radius:2px;`;
   }
   return el;
+}
+// F-7: results at the same spot (identical coordinates) share one pin. It takes the
+// newest shown result's colour and shape, with a small count when 2+ are shown.
+// A single result's pin is exactly as before.
+function makeMarker(spot) {
+  const shape = makeShape(spot[0]);
+  if (spot.length < 2) return shape;
+  const el = document.createElement('div');
+  el.className = 'spot-pin';
+  el.appendChild(shape);
+  const badge = document.createElement('span');
+  badge.className = 'spot-count';
+  badge.textContent = spot.length;
+  el.appendChild(badge);
+  return el;
+}
+// Newest sample date first; a result with no date goes last.
+function newestFirst(a, b) {
+  if (!a.sample_date) return b.sample_date ? 1 : 0;
+  if (!b.sample_date) return -1;
+  return b.sample_date.localeCompare(a.sample_date);
+}
+// [[newest, ..., oldest], ...]: the shown results grouped by identical coordinates.
+function groupBySpot(results) {
+  const spots = new Map();
+  results.forEach(r => {
+    const key = r.lat + ',' + r.lng;
+    if (!spots.has(key)) spots.set(key, []);
+    spots.get(key).push(r);
+  });
+  return [...spots.values()].map(spot => spot.sort(newestFirst));
 }
 let markers = [];
 let markerMap = new Map(); // id -> mapboxgl.Marker
@@ -348,39 +390,57 @@ function formatDate(d) {
   const dt = new Date(d + 'T00:00:00');
   return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
-function buildPopupHtml(r) {
+function buildEntryHtml(r, showStreet) {
   const valueStr = formatValue(r);
   const aboveMCL = r.pfas6_sum !== null && r.pfas6_sum > MCL;
   const debugLine = isDebugActive()
     ? `<div class="popup-debug">id: ${r.id} &nbsp;|&nbsp; src: ${r.source}</div>`
     : '';
   return `
-    <div>
-      <strong>${r.street_name || 'Unknown location'}</strong><br>
+    <div class="popup-entry">
+      ${showStreet ? `<strong>${r.street_name || 'Unknown location'}</strong><br>` : ''}
       <span class="popup-value">${valueStr}</span>
       ${aboveMCL ? ' <span style="color:#e53e3e;font-weight:700;">Above MCL</span>' : ''}<br>
       ${r.trace_note ? `<span class="popup-note">${r.trace_note}</span><br>` : ''}
       ${r.estimate_note ? `<span class="popup-note">${r.estimate_note}</span><br>` : ''}
       ${formatDate(r.sample_date)}<br>
-      <span class="popup-source">${SOURCE_LABELS[r.source] || r.source}</span><br>
-      ${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">View report</a><span class="report-note">${REPORT_NOTE}</span>` : ''}
+      <span class="popup-source">${SOURCE_LABELS[r.source] || r.source}</span>
+      ${r.source_doc_url ? `<br><a href="${r.source_doc_url}" target="_blank" rel="noopener" data-report-source="${r.source}" data-report-neighborhood="${r.neighborhood || ''}">View report</a>` : ''}
       ${debugLine}
+    </div>
+  `;
+}
+// F-7: one popup per spot, every shown result newest first. The street is shown once
+// when they share it. The "Public record" line appears once, under the list.
+function buildPopupHtml(spot) {
+  const streets = new Set(spot.map(r => r.street_name || 'Unknown location'));
+  const oneStreet = streets.size === 1;
+  const header = oneStreet ? `<strong>${[...streets][0]}</strong><br>` : '';
+  const count = spot.length > 1
+    ? `<div class="popup-count">${spot.length} results here, newest first</div>` : '';
+  const note = spot.some(r => r.source_doc_url) ? `<span class="report-note">${REPORT_NOTE}</span>` : '';
+  return `
+    <div>
+      ${header}${count}
+      <div class="popup-list">${spot.map(r => buildEntryHtml(r, !oneStreet)).join('')}</div>
+      ${note}
     </div>
   `;
 }
 function renderMarkers() {
   clearMarkers();
   const filtered = filterResults();
-  filtered.forEach(r => {
-    const el = makeMarker(r);
+  groupBySpot(filtered).forEach(spot => {
+    const el = makeMarker(spot);
     const popup = new mapboxgl.Popup({ offset: 10, maxWidth: '280px' })
-      .setHTML(buildPopupHtml(r));
+      .setHTML(buildPopupHtml(spot));
     const marker = new mapboxgl.Marker({ element: el })
-      .setLngLat([r.lng, r.lat])
+      .setLngLat([spot[0].lng, spot[0].lat])
       .setPopup(popup)
       .addTo(map);
     markers.push(marker);
-    markerMap.set(r.id, marker);
+    // A table row opens its spot's popup.
+    spot.forEach(r => markerMap.set(r.id, marker));
   });
   // Update table
   const tbody = document.querySelector('#results-table tbody');
