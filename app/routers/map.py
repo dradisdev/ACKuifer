@@ -9,7 +9,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app import analytics
+from app import analytics, environment
 from app.config import NEIGHBORHOOD_VIEW_ZOOM, PRIVACY_PATH, SEARCH_HANDOFF_KEY, SEARCH_HANDOFF_MAX_AGE_MS, settings
 from app.geo.island import nominatim_viewbox
 from app.geo.neighborhood import lookup_neighborhood, neighborhood_view
@@ -22,6 +22,7 @@ router = APIRouter(tags=["pages"])
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["privacy_path"] = PRIVACY_PATH
 analytics.register(templates)
+environment.register(templates)
 templates.env.globals["search_handoff_key"] = SEARCH_HANDOFF_KEY
 templates.env.globals["search_handoff_max_age_ms"] = SEARCH_HANDOFF_MAX_AGE_MS
 
