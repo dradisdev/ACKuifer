@@ -45,8 +45,17 @@ cfg = types.ModuleType("app.config")
 cfg.STREET_SUFFIXES = _config_constant("STREET_SUFFIXES")
 cfg.STREET_NAME_CORRECTIONS = _config_constant("STREET_NAME_CORRECTIONS")
 cfg.STREET_NAME_DISPLAY_CORRECTIONS = _config_constant("STREET_NAME_DISPLAY_CORRECTIONS")
+cfg.STREET_NAME_BY_NEIGHBORHOOD = _config_constant("STREET_NAME_BY_NEIGHBORHOOD")
+cfg.NEIGHBORHOODS = _config_constant("NEIGHBORHOODS")
 sys.modules["app"] = types.ModuleType("app")
 sys.modules["app.config"] = cfg
+# D-14: the suffix rule reads the Town's street list; the same data file, without shapely.
+TOWN = frozenset(v for v in json.load(open(ROOT / "data/parcel_streets.json")).values() if v)
+geo = types.ModuleType("app.geo")
+pl = types.ModuleType("app.geo.parcel_lookup")
+pl.town_street_names = lambda: TOWN
+sys.modules["app.geo"] = geo
+sys.modules["app.geo.parcel_lookup"] = pl
 spec = importlib.util.spec_from_file_location("app.geo.street_names", ROOT / "app/geo/street_names.py")
 sn = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sn)
@@ -67,7 +76,7 @@ CASES = [
     ("Sesachacha RD", "Sesachacha Road"),
     ("SESACHACHA RD", "Sesachacha Road"),
     ("Polpis Rd", "Polpis Road"),
-    ("Eel Pond Rd.", "Eel Pond Road"),
+    ("Eel Pond Rd.", "Eel Point Road"),  # D-14: operator, Eel Pond Road -> Eel Point Road
     ("Arkansas Ave", "Arkansas Avenue"),
     ("Tristan Ave.", "Tristan Avenue"),
     ("Roberts Ln", "Roberts Lane"),
@@ -95,7 +104,7 @@ CASES = [
     ("Millbrook Rd", "Millbrook Road"),
     ("Polpis Rd (A)", "Polpis Road (A)"),
     ("Polpis Road (D)", "Polpis Road (D)"),
-    ("Rainbow's End", "Rainbow's End"),
+    ("Rainbow's End", "Rainbows End"),  # D-14: Town spelling
     ("Quidnet", "Quidnet Road"),
     ("St Paul Lane", "St Paul Lane"),
     ("St", "St"),
@@ -178,7 +187,8 @@ D8_GROUPS = {
     "Pippens Way": ["Pippens Way", "Pippen's Way"],
     "Long Pond Drive": ["Long Pond Drive", "Long Pond Road", "Long Pond Rd"],
     "Shawkemo Hills Lane": ["Shawkemo Hills Lane", "Shawkemo Hills Road"],
-    "Brier Patch Road": ["Brier Patch Road", "Briar Patch Road", "Briar Patch Rd"],
+    # D-14: reversed to the Town's spelling (was Brier in D-8)
+    "Briar Patch Road": ["Briar Patch Road", "Brier Patch Road", "Brier Patch Rd"],
     "Camp Richard": ["Camp Richard - well 1"],
     "Rugged Road": ["Rugged Road", "Rugged Road - Main House -"],
 }
@@ -195,8 +205,12 @@ for a, b in (("Miacomet Avenue", "Miacomet Road"),
     eq(f"6 {b} unchanged", norm(b), b)
 d8 = _config_constant("STREET_NAME_DISPLAY_CORRECTIONS")
 never = ("miacomet", "somerset", "pochick")
-check("6 no D-8 correction touches a never-merge street",
-      not any(n in (k + v).lower() for k, v in d8.items() for n in never))
+# A correction may spell out a prefix of a never-merge street ("W Miacomet Road" ->
+# "West Miacomet Road", D-14) but never swap one real street for another.
+check("6 no correction turns one never-merge street into another",
+      not [(k, v) for k, v in d8.items() for n in never
+           if n in (k + v).lower()
+           and not (n in k.lower() and n in v.lower() and k.split()[-1].lower() == v.split()[-1].lower())])
 check("6 D-8 list kept out of the search list",
       not set(k.lower() for k in d8) & set(k.lower() for k in _config_constant("STREET_NAME_CORRECTIONS")))
 # Polpis (A)/(D) left as they are (operator 2026-11-17)
@@ -215,7 +229,7 @@ check("5 map API: Laserfiche and MassDEP names normalized",
       and "normalize_street_name(_clean_sd_street_name(" in api)
 for label, text in (("email", email), ("SMS", sms)):
     check(f"5 {label}: Laserfiche and MassDEP names normalized",
-          "normalize_street_name(strip_unit_designator(result.street_name))" in text
+          "normalize_street_name(strip_unit_designator(result.street_name),\n" in text
           and "normalize_street_name(_clean_sd_street_name(" in text)
 check("5 search applies corrections", "apply_search_corrections(address)" in mapr)
 
@@ -229,6 +243,45 @@ check("7 no Town street starts with a digit or '#' (so stripping them is safe)",
       not [v for v in json.load(open(ROOT / "data/parcel_streets.json")).values() if v[:1].isdigit() or v[:1] == "#"])
 check("7 map API falls back to the parcel street when the stored name was only a label",
       "if not street_name:" in api and "parcel_street_name(resolved_map, resolved_parcel)" in api)
+
+# 8. D-14 corrections (operator 2026-12-03)
+for raw, want in (("N Swift Rock Rd", "North Swift Rock Road"), ("N. Pasture Lane", "North Pasture Lane"),
+                  ("S. Valley Road", "South Valley Road"), ("W Miacomet Road", "West Miacomet Road"),
+                  ("Scott's Way", "Scotts Way"), ("Rainbow's End", "Rainbows End"),
+                  ("R. South Shore Road", "South Shore Road"), ("Fairfield Steet", "Fairfield Street"),
+                  ("Old Habor Road", "Old Harbor Road"), ("Poplis Rd", "Polpis Road"),
+                  ("Orkorwaw Avenue", "Okorwaw Avenue"), ("Claredon Street", "Clarendon Street"),
+                  ("Goldstar Drive", "Gold Star Drive"), ("Masaquet Avenue", "Massaquet Avenue"),
+                  ("Pondview Drive", "Pond View Drive"), ("Quaise Pasture Road", "Quaise Pastures Road"),
+                  ("Swayze Drive", "Swayzes Drive"), ("B Correia Lane", "Correia Lane"),
+                  ("Barret Farm Road", "Barrett Farm Road"), ("Berkley Street", "Berkeley Street"),
+                  ("Flintrock Road", "Flintlock Road"), ("Golf View Drive", "Golfview Drive"),
+                  ("Eel Pond Road", "Eel Point Road")):
+    eq(f"8 {raw!r}", norm(raw), want)
+check("8 every D-14 correction lands on a Town street",
+      all(v in TOWN for k, v in d8.items() if k in (
+          "N Swift Rock Road", "N. Pasture Lane", "S. Valley Road", "W Miacomet Road", "Scott's Way",
+          "Rainbow's End", "R. South Shore Road", "Fairfield Steet", "Old Habor Road", "Poplis Road",
+          "Orkorwaw Avenue", "Claredon Street", "Goldstar Drive", "Masaquet Avenue", "Pondview Drive",
+          "Quaise Pasture Road", "Swayze Drive", "B Correia Lane", "Barret Farm Road", "Berkley Street",
+          "Flintrock Road", "Golf View Drive", "Eel Pond Road", "Brier Patch Road")))
+eq("8 West Miacomet Avenue kept (operator verified, never-merge)", norm("West Miacomet Avenue"), "West Miacomet Avenue")
+# Polchick: settled by neighborhood; any other neighborhood is left for the operator
+eq("8 Polchick in Surfside", norm("Polchick Avenue", "Surfside"), "Pochick Avenue")
+eq("8 Polchick in Sconset", norm("Polchick Ave", "Sconset"), "Pochick Street")
+eq("8 Polchick elsewhere unchanged", norm("Polchick Avenue", "Madaket"), "Polchick Avenue")
+eq("8 Polchick with no neighborhood unchanged", norm("Polchick Avenue"), "Polchick Avenue")
+# One-match suffix rule
+for raw, want in (("Oak Hollow", "Oak Hollow Lane"), ("Toombs", "Toombs Court"), ("Burnt Swamp", "Burnt Swamp Lane"),
+                  ("Sesachacha", "Sesachacha Road"), ("Fulling Mill", "Fulling Mill Road"), ("Helens", "Helens Drive")):
+    eq(f"8 suffix rule {raw!r}", norm(raw), want)
+for raw in ("Miacomet", "Somerset", "Pochick", "Camp Richard", "Nobska", "Young's", "4Fg.Geothrml",
+            "Nantucket", "Sconset", "Polpis", "Wauwinet", "Surfside"):
+    eq(f"8 suffix rule leaves {raw!r} (none or several Town matches)", norm(raw), raw)
+eq("8 suffix rule keeps a well label", norm("Polpis Road (A)"), "Polpis Road (A)")
+for label, text in (("map API", api), ("email", email), ("SMS", sms)):
+    check(f"8 {label} passes the result's neighborhood",
+          text.count(".neighborhood)") + text.count("result.neighborhood) or") >= 2)
 
 print()
 if failures:
