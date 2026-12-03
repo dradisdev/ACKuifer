@@ -370,7 +370,9 @@ def get_results(
             curr_date = group[i]["sample_date"]
             if prev_date and curr_date:
                 days_apart = (date.fromisoformat(curr_date) - date.fromisoformat(prev_date)).days
-                if days_apart <= retest_window:
+                # F-7 (operator 2026-12-03): the same day on one parcel is a separate
+                # well, not a retest.
+                if 0 < days_apart <= retest_window:
                     group[i]["is_retest"] = True
                     has_retest = True
         if has_retest:

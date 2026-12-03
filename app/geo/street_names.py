@@ -152,9 +152,14 @@ _SD_CODE = re.compile(r"^[^-_]*?[A-Za-z'][^-_]*[-_](.+)$")
 SAMPLE_POINT_NAMES = {"INF": "Before treatment", "EFF": "After treatment"}
 
 
+# A MassDEP code that is only a number ("Sample 2", likely a sampling round) says
+# nothing, so it is hidden (operator 2026-12-03). A named well ("Well 1") stays.
+_LABEL_ONLY_NUMBER = re.compile(r"^Sample\s+\d+$")
+
+
 def _safe_label(label: Optional[str]) -> Optional[str]:
     label = " ".join((label or "").split()).strip(" -_")
-    if not label or _LABEL_ADDRESSY.search(label):
+    if not label or _LABEL_ADDRESSY.search(label) or _LABEL_ONLY_NUMBER.match(label):
         return None
     return label
 

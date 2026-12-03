@@ -50,7 +50,8 @@
       content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
       margin-right: 0.3rem; vertical-align: -1px; background: var(--c);
     }
-    .legend-note { font-size: 0.8rem; color: #718096; margin: 0.25rem 0 1.1rem; }
+    .legend-note { font-size: 0.8rem; color: #718096; margin: 0.25rem 0 0.2rem; }
+    .legend-link { font-size: 0.85rem; margin: 0 0 1.1rem; }
     .btn-primary {
       display: block; text-align: center; padding: 0.85rem; font-size: 1rem; font-weight: 600;
       color: #fff; background: #1a3a5c; border-radius: 6px; text-decoration: none;
@@ -59,7 +60,7 @@
     .howto h2 { font-size: 1rem; color: #1a3a5c; margin-bottom: 0.3rem; }
     .howto ul { padding-left: 1.2rem; color: #2d3748; font-size: 0.95rem; }
     .howto li { margin-bottom: 0.2rem; }
-    .howto a { color: #2b6cb0; }
+    .howto a, .legend-link a { color: #2b6cb0; }
     .sources { font-size: 0.85rem; color: #4a5568; }
     footer {
       text-align: center; margin-top: 1.5rem; padding-top: 1rem;
@@ -96,6 +97,7 @@
       <span style="--c:{{ home.colors[2] }}">High</span><span style="--c:{{ home.colors[3] }}">Hazard</span>
     </div>
     <p class="legend-note">Numbers show how many results are in each area.</p>
+    <p class="legend-link"><a href="{{ pfas_info_path | default('/pfas-info') }}">What do these colors mean? Learn about PFAS</a></p>
 
     <a class="btn-primary" href="/map">View the full map</a>
 

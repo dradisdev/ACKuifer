@@ -262,6 +262,8 @@ PRIVACY_LAST_UPDATED: str = "December 3, 2026"
 
 # F-2: Terms of Use page. Linked next to Privacy on every public page and email footer.
 TERMS_PATH: str = "/terms"
+# F-8: the About PFAS page (linked from the homepage legend and the map top bar).
+PFAS_INFO_PATH: str = "/pfas-info"
 # Shown on the terms page; change it whenever the page text changes.
 TERMS_LAST_UPDATED: str = "December 3, 2026"
 # Anchor of the terms page's "About the data on ACKuifer" section.

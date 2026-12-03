@@ -40,9 +40,11 @@ render = js_function("renderMarkers")
 check("renderMarkers groups the shown results by spot", "groupBySpot(filtered).forEach(spot =>" in render)
 check("each result's table row opens its spot's popup", "spot.forEach(r => markerMap.set(r.id, marker))" in render)
 
-css = re.search(r"\.spot-pin \{([^}]*)\}", html)
-check("the spot pin leaves positioning to Mapbox (no position: relative)",
-      css is not None and "position" not in css.group(1), css and css.group(1))
+check("no number badge on pins (operator 2026-12-03)", "spot-count" not in html and "badge.textContent" not in html)
+check("an open popup highlights its spot's rows in the table",
+      "popup.on('open', () => { openSpotIds = ids; markOpenSpot(); });" in render
+      and "tr.classList.toggle('spot-open', openSpotIds.includes(tr.dataset.id));" in html
+      and "markOpenSpot();" in render)
 
 node = shutil.which("node")
 if not node:
@@ -70,10 +72,10 @@ else:
             " R('alone', '2026-05-12', 0, 'NON-DETECT', {lat: 41.304678, lng: -69.98115})];",
             "const spots = groupBySpot(stacked); out.spotCount = spots.length;",
             "const s = spots.find(x => x.length === 2); out.order = s.map(r => r.id);",
-            "const pin = makeMarker(s); out.pinColor = pin.children[0].style.cssText; out.badge = pin.children[1].textContent;",
+            "const pin = makeMarker(s); out.pinColor = pin.style.cssText; out.pinChildren = pin.children.length;",
             "out.popup = buildPopupHtml(s);",
             "const one = spots.find(x => x.length === 1);",
-            "out.loneHasBadge = (makeMarker(one).children || []).length > 0; out.lonePopup = buildPopupHtml(one);",
+            "out.lonePopup = buildPopupHtml(one);",
             "const filtered = groupBySpot(stacked.filter(r => r.result_status !== 'DETECT'));",
             "out.filteredSizes = filtered.map(x => x.length);",
             "out.filteredPinColor = makeMarker(filtered.find(x => x[0].id === 'first')).style.cssText;",
@@ -84,7 +86,7 @@ else:
             # Wells on the newest date: the highest sets the pin; an older date is history.
             "const mixedWells = groupBySpot([S('a', 'Well #1', 5, 'DETECT'), S('b', 'Well #2', 30, 'HIGH-DETECT'),",
             " R('old', '2024-01-01', 95, 'HAZARD', {street_name: 'Squam Road', lat: 41.33, lng: -69.98})])[0];",
-            "out.mixedWellsOrder = mixedWells.map(r => r.id); out.mixedWellsPin = makeMarker(mixedWells).children[0].style.cssText;",
+            "out.mixedWellsOrder = mixedWells.map(r => r.id); out.mixedWellsPin = makeMarker(mixedWells).style.cssText;",
             "out.mixedWellsPopup = buildPopupHtml(mixedWells);",
             # MassDEP influent/effluent: samples, not wells; a bracketed well name leaves the street heading.
             "const M = (id, label, pfas, st) => R(id, '2025-12-16', pfas, st, {source: 'massdep', street_name: 'Fulling Mill Road', well_label: label, lat: 41.2, lng: -70.0});",
@@ -104,18 +106,18 @@ else:
     check("two results at one spot make one pin; a lone result its own", out.get("spotCount") == 2, out.get("spotCount"))
     check("newest first (retest before the earlier result)", out.get("order") == ["retest", "first"], out.get("order"))
     check("the pin takes the newest result's colour (Detect yellow)", "#ECC94B" in out.get("pinColor", ""), out.get("pinColor"))
-    check("the pin shows a count of 2", out.get("badge") == 2, out.get("badge"))
+    check("the pin has no count badge", out.get("pinChildren") == 0, out.get("pinChildren"))
     check("Sesachacha: one line each, newest first, as a history (no same-day heading)",
           pop.count('class="pp-line"') == 2 and pop.find("19.1 ppt") < pop.find("23.7 ppt") and "Same day" not in pop, pop)
     check("each line has value, status, date and report link",
-          "Detect" in pop and "Dec 2, 2025" in pop and "High · Above MCL" in pop and pop.count(">Report</a>") == 2, pop)
+          "Detect" in pop and "Dec 2, 2025" in pop and '<span class="pp-mcl">Above MCL</span>' in pop and "High" not in pop and pop.count(">Report</a>") == 2, pop)
     check("the street and source are shown once", pop.count("Sesachacha Road") == 1 and pop.count("Board of Health") == 1)
     check("the Public record line appears once, after the list",
           pop.count('class="report-note"') == 1 and pop.rfind(">Report</a>") < pop.find('class="report-note"'))
     check("no ID lines for a visitor (even with the debug flags set)", "popup-debug" not in pop)
     lone = out.get("lonePopup", "")
-    check("a single result: no badge, no same-day heading, one note",
-          not out.get("loneHasBadge") and "Same day" not in lone and lone.count('class="report-note"') == 1
+    check("a single result: no same-day heading, one note",
+          "Same day" not in lone and lone.count('class="report-note"') == 1
           and "Non-detect" in lone)
     check("filters apply first: with Detect hidden, the spot shows only the earlier result",
           sorted(out.get("filteredSizes", [])) == [1, 1] and "#dd6b20" in out.get("filteredPinColor", ""),
@@ -178,9 +180,19 @@ for raw, src, want in (("#3 32 Squam Road", "laserfiche", "Well #3"), ("Squam Ro
                        ("4 FULLING MILL_EFF", "massdep", "After treatment"),
                        ("4 TOMS WAY-C-3 (drinking_water)", "massdep", "Sample C-3"),
                        ("12 TOM'S WAY_C_2", "massdep", "Sample C-2"), ("12 TOM'S WAY", "massdep", None),
+                       ("12 TOMS WAY_2", "massdep", None), ("12 TOMS WAY-3", "massdep", None),
+                       ("12 TOMS WAY-R_2", "massdep", "Sample R-2"),
                        ("VDT-4FG-1 (groundwater)", "massdep", "Sample VDT-4FG-1"), ("8 TOOMBS", "massdep", None),
                        ("Old South Road, Nantucket, MA", "massdep", None), ("12 1/2 RIDGE LANE", "massdep", None)):
     check(f"well label {raw!r} -> {want!r}", well_label(raw, src) == want, well_label(raw, src))
+# About PFAS links (operator 2026-12-03): under the homepage legend, and in the map top bar.
+client = TestClient(app)
+home_page, map_page = client.get("/").text, client.get("/map").text
+check("homepage legend links to About PFAS",
+      '<p class="legend-link"><a href="/pfas-info">What do these colors mean? Learn about PFAS</a></p>' in home_page)
+check("map top bar has About PFAS next to Get alerts and Home",
+      re.search(r'id="get-alerts-link">Get alerts</a>\s*<a href="/pfas-info">About PFAS</a>\s*<a href="/">Home</a>', map_page)
+      is not None)
 api_src = (ROOT / "app/routers/api.py").read_text()
 check("feed carries the well label for both sources",
       '"well_label": well_label(r.street_name, "laserfiche")' in api_src

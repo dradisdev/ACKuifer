@@ -88,13 +88,8 @@
     /* F-2: one small grey line under the report link in map popups */
     .report-note { display: block; font-size: 0.72rem; color: #718096; line-height: 1.35; }
     /* F-7: several results at one spot share a pin and a popup */
-    /* No position here: Mapbox's .mapboxgl-marker (absolute) places the pin and anchors the count. */
-    .spot-pin { width: 14px; height: 14px; cursor: pointer; }
-    .spot-count {
-      position: absolute; top: -8px; right: -9px; min-width: 14px; height: 14px; padding: 0 3px;
-      border-radius: 7px; background: #fff; border: 1px solid #1a3a5c; color: #1a3a5c;
-      font-size: 9px; font-weight: 700; line-height: 12px; text-align: center;
-    }
+    /* F-7: the open pin's results in the table */
+    #results-table tbody tr.spot-open { background: #fefcbf; }
     /* A popup is never taller than half the map (--popup-max-h, set from the map's
        height) and scrolls inside, so Mapbox can always open it on the side with room. */
     .mapboxgl-popup-content { max-height: var(--popup-max-h, 45vh); overflow-y: auto; }
@@ -127,6 +122,7 @@
     <h1><a href="/">ACKuifer</a></h1>
     <div class="topbar-actions">
       <a href="/signup" id="get-alerts-link">Get alerts</a>
+      <a href="{{ pfas_info_path | default('/pfas-info') }}">About PFAS</a>
       <a href="/">Home</a>
     </div>
   </div>
@@ -350,21 +346,11 @@ function makeShape(result) {
   }
   return el;
 }
-// F-7: results at the same spot (identical coordinates) share one pin. It takes the
-// newest shown result's colour and shape (the highest, when several wells share that
-// date), with a small count when 2+ are shown.
-// A single result's pin is exactly as before.
+// F-7: results at the same spot (identical coordinates) share one pin, in the newest
+// shown result's colour and shape (the highest, when several wells share that date).
+// No count on the pin (operator): the popup lists them all.
 function makeMarker(spot) {
-  const shape = makeShape(spot[0]);
-  if (spot.length < 2) return shape;
-  const el = document.createElement('div');
-  el.className = 'spot-pin';
-  el.appendChild(shape);
-  const badge = document.createElement('span');
-  badge.className = 'spot-count';
-  badge.textContent = spot.length;
-  el.appendChild(badge);
-  return el;
+  return makeShape(spot[0]);
 }
 // Newest sample date first (a result with no date goes last); on the same date
 // (separate wells), the highest result first. So spot[0] sets the pin colour.
@@ -388,6 +374,13 @@ function groupBySpot(results) {
 }
 let markers = [];
 let markerMap = new Map(); // id -> mapboxgl.Marker
+// F-7: ids of the results at the spot whose popup is open, highlighted in the table.
+let openSpotIds = [];
+function markOpenSpot() {
+  document.querySelectorAll('#results-table tbody tr[data-id]').forEach(tr => {
+    tr.classList.toggle('spot-open', openSpotIds.includes(tr.dataset.id));
+  });
+}
 function clearMarkers() {
   markers.forEach(m => m.remove());
   markers = [];
@@ -436,7 +429,7 @@ function buildLineHtml(r, showStreet) {
   const aboveMCL = r.pfas6_sum !== null && r.pfas6_sum > MCL;
   const nd = r.pfas6_sum === null || r.pfas6_sum === 0;
   const status = nd ? '' : aboveMCL
-    ? ` <span class="pp-mcl">${STATUS_WORDS[r.result_status] || ''} · Above MCL</span>`
+    ? ` <span class="pp-mcl">${r.result_status === 'HAZARD' ? 'Hazard · Above MCL' : 'Above MCL'}</span>`
     : ` ${STATUS_WORDS[r.result_status] || ''}`;
   const meta = [formatDate(r.sample_date), r.well_label].filter(Boolean).join(' · ');
   const link = r.source_doc_url
@@ -492,8 +485,11 @@ function renderMarkers() {
       .setPopup(popup)
       .addTo(map);
     markers.push(marker);
-    // A table row opens its spot's popup.
+    // A table row opens its spot's popup; an open popup highlights its spot's rows.
     spot.forEach(r => markerMap.set(r.id, marker));
+    const ids = spot.map(r => r.id);
+    popup.on('open', () => { openSpotIds = ids; markOpenSpot(); });
+    popup.on('close', () => { if (openSpotIds === ids) { openSpotIds = []; markOpenSpot(); } });
   });
   // Update table
   const tbody = document.querySelector('#results-table tbody');
@@ -553,6 +549,7 @@ function renderMarkers() {
     tbody.appendChild(tr);
   });
   document.getElementById('result-count').textContent = sorted.length;
+  markOpenSpot();
   // Show/hide table section based on active search
   const tableSection = document.getElementById('table-section');
   if (_searchLat !== null && _searchLng !== null) {

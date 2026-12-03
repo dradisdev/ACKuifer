@@ -186,5 +186,17 @@ check("feed rows have no map or parcel numbers",
       all(k not in r for r in rows for k in FEED_PRIVATE_FIELDS), [sorted(r) for r in rows])
 check("retests still group by parcel", rows[0]["retest_group_id"] and rows[1]["is_retest"], rows)
 
+
+class SameDayDB:
+    def query(self, model):
+        if model is api.PfasResult:
+            return Query([lf_row(1, date(2026, 6, 9)), lf_row(2, date(2026, 6, 9)), lf_row(3, date(2026, 6, 9))])
+        return Query([])
+
+
+same_day = api.get_results(neighborhood=None, status=None, days=None, db=SameDayDB())
+check("F-7: wells sampled the same day are not retests",
+      len(same_day) == 3 and not any(r["is_retest"] or r["retest_group_id"] for r in same_day), same_day)
+
 print(f"\n{len(failures)} failed" if failures else "\nAll terms checks passed")
 sys.exit(1 if failures else 0)
