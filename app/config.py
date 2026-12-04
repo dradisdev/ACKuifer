@@ -567,7 +567,7 @@ FEEDBACK_BANNER_LINK: str = "Tell us what you think."
 FEEDBACK_TOPICS: dict = {
     "general": "General feedback",
     "result": "A result looks wrong",
-    "privacy": "Privacy or data request",
+    "request": "Question or request",
 }
 FEEDBACK_DEFAULT_TOPIC: str = "general"
 FEEDBACK_MAX_MESSAGE_CHARS: int = 2000

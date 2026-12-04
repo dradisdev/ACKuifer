@@ -24,22 +24,17 @@
     h2 { font-size: 1.4rem; color: #1a3a5c; margin-bottom: 0.5rem; }
     .subtitle { color: #4a5568; font-size: 0.95rem; margin-bottom: 1.5rem; }
     .form-group { margin-bottom: 1.2rem; border: none; }
-    .form-group > label:not(.topic), .form-group legend {
+    .form-group > label {
       display: block; font-weight: 600; color: #4a5568; font-size: 0.9rem; margin-bottom: 0.3rem; padding: 0;
     }
-    .form-group input[type=email], .form-group textarea {
+    .form-group input[type=email], .form-group textarea, .form-group select {
       width: 100%; padding: 0.65rem 0.8rem; border: 1px solid #cbd5e0;
       border-radius: 6px; font-size: 1rem; font-family: inherit; outline: none; background: #fff;
     }
     .form-group textarea { min-height: 9rem; resize: vertical; }
-    .form-group input:focus, .form-group textarea:focus {
+    .form-group input:focus, .form-group textarea:focus, .form-group select:focus {
       border-color: #3182ce; box-shadow: 0 0 0 2px rgba(49,130,206,0.2);
     }
-    .topic {
-      display: flex; align-items: center; gap: 0.5rem; font-size: 0.95rem; color: #2d3748;
-      padding: 0.4rem 0; cursor: pointer;
-    }
-    .topic input { width: 1.1rem; height: 1.1rem; flex: none; margin: 0; }
     .optional { font-weight: 400; color: #718096; }
     .help { font-size: 0.8rem; color: #718096; margin-top: 0.3rem; }
     /* Honeypot: off screen for people, still in the form for bots. */
@@ -70,7 +65,7 @@
     }
   </style>
 {#- The route passes these; a bare render (tests) gets the same defaults. -#}
-{%- set topics = topics | default({"general": "General feedback", "result": "A result looks wrong", "privacy": "Privacy or data request"}) %}
+{%- set topics = topics | default({"general": "General feedback", "result": "A result looks wrong", "request": "Question or request"}) %}
 {%- set form = form | default({"topic": "", "message": "", "email": "", "page": ""}) %}
 {%- set honeypot = honeypot | default("website") %}
 {%- set max_chars = max_chars | default(2000) %}
@@ -101,12 +96,14 @@
     {% endif %}
 
     <form method="post" action="{{ feedback_path }}">
-      <fieldset class="form-group">
-        <legend>What's this about?</legend>
-        {% for key, label in topics.items() %}
-        <label class="topic"><input type="radio" name="topic" value="{{ key }}" {% if form.topic == key or (not form.topic and loop.first) %}checked{% endif %}> {{ label }}</label>
-        {% endfor %}
-      </fieldset>
+      <div class="form-group">
+        <label for="topic">What's this about?</label>
+        <select id="topic" name="topic">
+          {% for key, label in topics.items() %}
+          <option value="{{ key }}" {% if form.topic == key or (not form.topic and loop.first) %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
 
       <div class="form-group">
         <label for="message">Message</label>

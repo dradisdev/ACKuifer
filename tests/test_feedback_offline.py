@@ -91,15 +91,17 @@ def post(ip=IP, **data):
 page = client.get(FEEDBACK_PATH, headers={"referer": "http://testserver/map?neighborhood=Cisco#x"}).text
 check("form opened from the map records the page as /map (no query string)",
       '<input type="hidden" name="page" value="/map">' in page, re.findall(r'name="page" value="[^"]*"', page))
-check("three topics, General feedback chosen by default",
-      [m for m in re.findall(r'name="topic" value="(\w+)"', page)] == list(FEEDBACK_TOPICS)
-      and re.search(r'value="general" checked', page) is not None
+check("a dropdown with the three topics, General feedback chosen by default (operator 2026-12-03)",
+      '<select id="topic" name="topic">' in page and 'type="radio"' not in page
+      and re.findall(r'<option value="(\w+)"', page) == ["general", "result", "request"]
+      and re.search(r'<option value="general" selected>General feedback</option>', page) is not None
+      and [FEEDBACK_TOPICS[k] for k in ("general", "result", "request")] == ["General feedback", "A result looks wrong", "Question or request"]
       and all(label in page for label in FEEDBACK_TOPICS.values()))
 check("the 'What's this about?' question is asked", "What&#39;s this about?" in page or "What's this about?" in page)
 check("honeypot field is in the form, hidden from people",
       'name="website" tabindex="-1"' in page and 'class="hp" aria-hidden="true"' in page)
-check("a link with ?topic=privacy preselects that topic",
-      re.search(r'value="privacy" checked', client.get(f"{FEEDBACK_PATH}?topic=privacy").text) is not None)
+check("a link with ?topic=request preselects that topic",
+      re.search(r'<option value="request" selected>', client.get(f"{FEEDBACK_PATH}?topic=request").text) is not None)
 check("a page on another site is not recorded",
       'name="page" value=""' in client.get(FEEDBACK_PATH, headers={"referer": "https://evil.example/x"}).text)
 check("the page tells people what is kept, linking Privacy",
@@ -119,6 +121,8 @@ check("it is saved with topic, message, page (path only) and email",
 check("the saved row holds no IP address", all(IP not in str(getattr(rows[0], c)) for c in cols))
 check("the operator is emailed, topic in the subject", len(sent) == 1
       and sent[0]["subject"] == "ACKuifer feedback: A result looks wrong" and sent[0]["to"] == ["operator@example.org"], sent)
+r2 = post(topic="request", message="Please remove my email.", ip="203.0.113.70")
+check("Question or request: its label leads the subject", sent[-1]["subject"] == "ACKuifer feedback: Question or request", sent[-1]["subject"])
 check("a reply goes straight to the sender", sent and sent[0].get("reply_to") == "someone@example.org")
 check("the email escapes the message and names the page",
       sent and "&lt;b&gt;wrong&lt;/b&gt;" in sent[0]["html"] and "Sent from: /map" in sent[0]["html"])
@@ -198,7 +202,7 @@ for raw, want in (("/map", "/map"), ("https://testserver/terms?x=1#y", "/terms")
 admin._is_authenticated = lambda request: True
 from app.routers.admin import templates as admin_templates  # noqa: E402
 with Session() as db:
-    db.add(Feedback(topic="privacy", message="<script>alert(1)</script> please delete me", page="/privacy"))
+    db.add(Feedback(topic="request", message="<script>alert(1)</script> please delete me", page="/privacy"))
     db.commit()
     items = db.query(Feedback).order_by(Feedback.created_at.desc(), Feedback.id.desc()).all()
     html = admin_templates.get_template("admin.html").render(
@@ -210,7 +214,7 @@ with Session() as db:
 check("admin lists feedback in the Subscribers tab with its count",
       re.search(r'<section class="tab-panel" id="subscribers".*id="feedback".*Feedback \(\d+\)', html, re.S) is not None)
 check("admin shows the topic label and escapes the message",
-      "Privacy or data request" in html and "&lt;script&gt;alert(1)&lt;/script&gt;" in html and "<script>alert(1)" not in html)
+      "Question or request" in html and "&lt;script&gt;alert(1)&lt;/script&gt;" in html and "<script>alert(1)" not in html)
 r = client.post("/admin/feedback/delete", data={"feedback_id": str(newest)})
 with Session() as db:
     gone = db.get(Feedback, newest) is None

@@ -64,7 +64,7 @@ check("privacy page says 'address search', not 'map search'",
       "address search" in flat and "map search" not in flat)
 check("privacy page names OpenStreetMap", "OpenStreetMap" in page)
 check("privacy page: contact through the feedback form, no email address (F-1)",
-      f'href="{FEEDBACK_PATH}?topic=privacy"' in page and "mailto:" not in page and "@ackuifer" not in page)
+      f'href="{FEEDBACK_PATH}?topic=request"' in page and "mailto:" not in page and "@ackuifer" not in page)
 check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 
 # 2. Every public page links to it. New templates count as public unless listed here.
