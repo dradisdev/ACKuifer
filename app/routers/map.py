@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import analytics, environment
 from app.config import (
+    ABOVE_LIMIT_LABEL,
     HOME_MAP_BOUNDS,
     HOME_MAP_CLUSTER_RADIUS_PX,
     HOME_MAP_PADDING_PX,
@@ -33,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["pages"])
 templates = Jinja2Templates(directory="app/templates")
+templates.env.globals["above_limit_label"] = ABOVE_LIMIT_LABEL
 templates.env.globals["privacy_path"] = PRIVACY_PATH
 templates.env.globals["terms_path"] = TERMS_PATH
 templates.env.globals["pfas_info_path"] = PFAS_INFO_PATH

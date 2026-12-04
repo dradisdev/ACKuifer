@@ -31,6 +31,7 @@ from app.config import (
     GEOCODE_STAND_IN_POINT,
     NOTIFIABLE_RUN_STATUSES,
     classify_result_status,
+    sample_date_problem,
     settings,
 )
 from app.database import SessionLocal
@@ -1742,12 +1743,19 @@ def _save_location(loc: dict, doc_url: str, stats: dict):
     existing non-null values are never overwritten. Recalculates
     pfas6_sum and result_status after merging.
     """
-    geo = _geocode_location(loc)
-
     sample_date = _parse_sample_date(loc.get("sample_date"))
     sample_date_val = sample_date.date() if sample_date else None
 
     well_id = loc.get("well_id", "unknown")
+    # A future or implausibly old date is a typo: held (not stored), like a lab
+    # hold, and listed in the run's errors for the operator.
+    date_problem = sample_date_problem(sample_date_val)
+    if date_problem:
+        logger.warning("  Held (not stored), %s: %s", well_id, date_problem)
+        stats["errors"].append({"doc_id": doc_url, "error": f"{well_id}: {date_problem}"})
+        return
+
+    geo = _geocode_location(loc)
     medium = loc.get("medium", "groundwater")
     depth_ft = loc.get("depth_ft")
     depth_str = str(depth_ft) if depth_ft is not None else None

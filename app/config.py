@@ -1,6 +1,7 @@
 """Application configuration — all named constants and env var loading."""
 
 import logging
+from datetime import date
 from typing import Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -195,6 +196,27 @@ LASERFICHE_FOLDER_WALK_PREFIXES: tuple = ("PFAS_SAMPLING", "PFAS_AND_WELL_SAMPLI
 
 # Massachusetts PFAS6 maximum contaminant level (ppt)
 MCL: float = 20.0
+
+# Plain-language label for a result above the MCL (map popups, results table, emails).
+ABOVE_LIMIT_LABEL: str = "Above state limit"
+
+# A sample date outside these bounds is a typo (a report named ..._30360714 for
+# 2026-07-14): the crawler holds the report for hand entry instead of publishing it.
+# The earliest stored sample is 2023-08-15; Massachusetts set the PFAS6 MCL in 2020.
+EARLIEST_PLAUSIBLE_SAMPLE_DATE: date = date(2020, 1, 1)
+
+
+def sample_date_problem(sampled: Optional[date], today: Optional[date] = None) -> Optional[str]:
+    """Why a sample date can't be right, or None. A missing date is not a problem here."""
+    if sampled is None:
+        return None
+    today = today or date.today()
+    if sampled > today:
+        return f"sample date {sampled.isoformat()} is in the future"
+    if sampled < EARLIEST_PLAUSIBLE_SAMPLE_DATE:
+        return f"sample date {sampled.isoformat()} is implausibly old"
+    return None
+
 
 # 80% of MCL; triggers standalone SMS alert
 SMS_THRESHOLD: float = 16.0

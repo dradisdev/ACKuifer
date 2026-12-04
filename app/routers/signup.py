@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import analytics, environment
 from app.config import (
+    ABOVE_LIMIT_LABEL,
     ABOUT_PFAS_RESOURCES,
     CONTACT_EMAIL,
     IH_THRESHOLD,
@@ -40,6 +41,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["signup"])
 templates = Jinja2Templates(directory="app/templates")
+templates.env.globals["above_limit_label"] = ABOVE_LIMIT_LABEL
 templates.env.globals["privacy_path"] = PRIVACY_PATH
 templates.env.globals["terms_path"] = TERMS_PATH
 analytics.register(templates)
@@ -109,7 +111,7 @@ def signup_submit(
     request: Request,
     email: str = Form(...),
     mobile: str = Form(""),
-    neighborhoods: list = Form(..., alias="neighborhoods"),
+    neighborhoods: list = Form([], alias="neighborhoods"),
     db: Session = Depends(get_db),
 ):
     all_neighborhoods = get_all_neighborhoods()

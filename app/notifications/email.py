@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import (
     DIGEST_UTM_PARAMS,
+    ABOVE_LIMIT_LABEL,
     MCL,
     PRIVACY_PATH,
     RETEST_WINDOW_DAYS,
@@ -240,7 +241,7 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
         bg = "#FFF5F5" if highlight else "#FFFFFF"
         bold = "font-weight:700;" if highlight else ""
         value_color = "color:#E53E3E;" if r["above_mcl"] else ""
-        mcl_badge = ' <span style="color:#E53E3E;font-weight:700;font-size:12px;">Above MCL</span>' if r["above_mcl"] else ""
+        mcl_badge = f' <span style="color:#E53E3E;font-weight:700;font-size:12px;">{ABOVE_LIMIT_LABEL}</span>' if r["above_mcl"] else ""
         doc_link = f'<a href="{r["source_doc_url"]}" style="color:#2B6CB0;text-decoration:none;">View report</a>' if r["source_doc_url"] else "\u2014"
 
         # Retest indicator
