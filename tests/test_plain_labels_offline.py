@@ -62,6 +62,27 @@ check("a link from the map checks its neighborhood",
 check("submitting with none checked is stopped on the page",
       "Please choose at least one neighborhood." in page and "e.preventDefault();" in page)
 
+# 2b. Manage page: the same checkbox list
+manage = (ROOT / "app/templates/manage.html").read_text()
+check("manage: no multi-select and no Ctrl/Cmd hint", "<select" not in manage and "Ctrl/Cmd" not in manage)
+check("manage: checkboxes, current neighborhoods checked",
+      '<input type="checkbox" name="neighborhoods" value="{{ hood }}" {% if hood in current_neighborhoods %}checked{% endif %}>' in manage
+      and '<fieldset class="form-group hood-group">' in manage)
+check("manage: submitting with none checked is stopped on the page",
+      "Please choose at least one neighborhood." in manage and "e.preventDefault();" in manage)
+from app.routers import signup as signup_router  # noqa: E402
+html = signup_router.templates.get_template("manage.html").render(
+    request=None, expired=False, user=SimpleNamespace(email="someone@example.org"), token="t",
+    current_neighborhoods=["Cisco"], all_neighborhoods=["Cisco", "Madaket"], success=None, error="ERR")
+check("manage renders Cisco checked, Madaket not, and an error message",
+      'value="Cisco" checked>' in html and 'value="Madaket" >' in html and '<div class="error-msg">ERR</div>' in html, html[-1500:])
+signup_src = (ROOT / "app/routers/signup.py").read_text()
+signup_src = signup_src[signup_src.index("def manage_save("):]
+check("manage: an empty save changes nothing (checked before subscriptions are removed)",
+      'neighborhoods: list = Form([], alias="neighborhoods"),\n    db: Session = Depends(get_db),\n):\n    user_id = verify_manage_token(token)' in signup_src
+      and signup_src.index("    if not neighborhoods:\n        return templates.TemplateResponse(\"manage.html\"")
+      < signup_src.index("    # Remove old subscriptions"))
+
 # 3. The server's own check (if the page script is skipped)
 app.dependency_overrides[get_db] = lambda: iter([None])
 res = client.post("/signup", data={"email": "someone@example.org"})

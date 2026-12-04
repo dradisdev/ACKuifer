@@ -202,8 +202,9 @@ ABOVE_LIMIT_LABEL: str = "Above state limit"
 
 # A sample date outside these bounds is a typo (a report named ..._30360714 for
 # 2026-07-14): the crawler holds the report for hand entry instead of publishing it.
-# The earliest stored sample is 2023-08-15; Massachusetts set the PFAS6 MCL in 2020.
-EARLIEST_PLAUSIBLE_SAMPLE_DATE: date = date(2020, 1, 1)
+# Nantucket well testing predates the 2020 PFAS6 MCL, so the cutoff is 2010
+# (operator 2026-12-03); the earliest stored sample is 2023-08-15.
+EARLIEST_PLAUSIBLE_SAMPLE_DATE: date = date(2010, 1, 1)
 
 
 def sample_date_problem(sampled: Optional[date], today: Optional[date] = None) -> Optional[str]:

@@ -1617,6 +1617,16 @@ def run_massdep_scraper(
             run.parse_errors = stats["parse_errors"]
             db.commit()
 
+    # Samples skipped for an impossible date: the operator hears by email. The
+    # document is marked read, so each is announced once (also in the run's errors).
+    if stats.get("date_held"):
+        try:
+            from app.notifications.email import send_massdep_date_alert
+            if not send_massdep_date_alert(stats["date_held"]):
+                logger.error("MassDEP date alert was not sent; the samples are in this run's errors")
+        except Exception:
+            logger.exception("MassDEP date alert failed; the samples are in this run's errors")
+
     # Send notifications if the run finished (a degraded run still read some
     # pages) and found new results
     if final_status in NOTIFIABLE_RUN_STATUSES and stats["new_docs_parsed"] > 0:
@@ -1753,6 +1763,7 @@ def _save_location(loc: dict, doc_url: str, stats: dict):
     if date_problem:
         logger.warning("  Held (not stored), %s: %s", well_id, date_problem)
         stats["errors"].append({"doc_id": doc_url, "error": f"{well_id}: {date_problem}"})
+        stats.setdefault("date_held", []).append((doc_url, well_id, date_problem))
         return
 
     geo = _geocode_location(loc)

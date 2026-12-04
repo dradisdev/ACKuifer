@@ -340,7 +340,7 @@ def manage_query(request: Request, token: str = Query(""), db: Session = Depends
 def manage_save(
     request: Request,
     token: str,
-    neighborhoods: list = Form(..., alias="neighborhoods"),
+    neighborhoods: list = Form([], alias="neighborhoods"),
     db: Session = Depends(get_db),
 ):
     user_id = verify_manage_token(token)
@@ -358,6 +358,19 @@ def manage_save(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         return RedirectResponse(url="/signup", status_code=303)
+
+    # None checked: change nothing and say so (the page script normally stops this).
+    if not neighborhoods:
+        return templates.TemplateResponse("manage.html", {
+            "request": request,
+            "expired": False,
+            "user": user,
+            "current_neighborhoods": [s.neighborhood for s in user.subscriptions],
+            "all_neighborhoods": get_all_neighborhoods(),
+            "token": token,
+            "success": None,
+            "error": "Please choose at least one neighborhood. To stop all alerts, use the unsubscribe link in any alert email.",
+        })
 
     # Remove old subscriptions
     for sub in user.subscriptions:

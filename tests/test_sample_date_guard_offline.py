@@ -45,7 +45,9 @@ check("a date in the future is a problem", sample_date_problem(date(3036, 7, 14)
 check("tomorrow is a problem", sample_date_problem(date(2026, 12, 4), today) is not None)
 check("today is fine", sample_date_problem(today, today) is None)
 check("before the earliest plausible date is a problem",
-      sample_date_problem(date(2019, 12, 31), today) == "sample date 2019-12-31 is implausibly old")
+      sample_date_problem(date(2009, 12, 31), today) == "sample date 2009-12-31 is implausibly old")
+check("the cutoff is 2010 (Nantucket testing predates 2020)", EARLIEST_PLAUSIBLE_SAMPLE_DATE == date(2010, 1, 1))
+check("2015 is fine", sample_date_problem(date(2015, 6, 1), today) is None)
 check("the earliest plausible date itself is fine", sample_date_problem(EARLIEST_PLAUSIBLE_SAMPLE_DATE, today) is None)
 check("a missing date is left to the existing rules", sample_date_problem(None, today) is None)
 
@@ -65,7 +67,7 @@ lf._parse_report = lambda page, doc_id: lf._parse_report_text(REPORT)
 stats = {"skipped_seen": 0, "new_docs_found": 0, "new_docs_parsed": 0, "parse_errors": 0, "errors": [],
          "held_reports": 0, "failed_folders": []}
 lf._process_document(None, stats, {"id": "425046", "name": "PFAS_Sampling_30360714"}, "21", "21 80")
-lf._process_document(None, stats, {"id": "100", "name": "PFAS_Sampling_20190101"}, "21", "21 81")
+lf._process_document(None, stats, {"id": "100", "name": "PFAS_Sampling_20090101"}, "21", "21 81")
 lf._process_document(None, stats, {"id": "200", "name": "PFAS_Sampling_20260714"}, "21", "21 82")
 with Session() as db:
     held = {h["doc_id"]: h for h in held_reports.list_held(db)}
@@ -94,13 +96,33 @@ check("MassDEP: both are listed in the run's errors",
       [e["error"] for e in md_stats["errors"]] == ["FUTURE_W: sample date 3036-07-14 is in the future",
                                                    "OLD_W: sample date 1999-01-01 is implausibly old"],
       md_stats["errors"])
+check("MassDEP: both are kept for the operator email",
+      [(loc, why) for _, loc, why in md_stats.get("date_held", [])] ==
+      [("FUTURE_W", "sample date 3036-07-14 is in the future"), ("OLD_W", "sample date 1999-01-01 is implausibly old")],
+      md_stats.get("date_held"))
+
+# 3b. The operator email for skipped MassDEP samples
+from app.notifications import email  # noqa: E402
+sent = []
+email.settings.resend_api_key, email.settings.operator_email = "test-key", "operator@example.org"
+email.resend.Emails.send = lambda msg: sent.append(msg)
+ok = email.send_massdep_date_alert(md_stats["date_held"])
+check("the operator email is sent", ok and len(sent) == 1 and sent[0]["to"] == ["operator@example.org"], sent)
+body = sent[0]["html"] if sent else ""
+check("it names each sample, its reason and its PDF (without the #location)",
+      "FUTURE_W: sample date 3036-07-14 is in the future" in body and "OLD_W" in body
+      and 'href="https://example.org/doc.pdf"' in body and "before Jan 1, 2010" in body, body)
+check("the subject says how many", sent and sent[0]["subject"].startswith("ACKuifer: 2 MassDEP sample(s) skipped"))
+md_src = open(md.__file__).read()
+check("the MassDEP run sends it after the run is recorded",
+      md_src.index("send_massdep_date_alert(stats[\"date_held\"])") > md_src.index("run.status = final_status"))
 
 # 4. Admin hand entry
 check("admin: a future date is refused", admin._held_entry("0", "3036-07-14")[2] == "future-date")
-check("admin: an implausibly old date is refused", admin._held_entry("0", "2019-12-31")[2] == "old-date")
+check("admin: an implausibly old date is refused", admin._held_entry("0", "2009-12-31")[2] == "old-date")
 check("admin: a good date is accepted", admin._held_entry("0", "2026-07-14")[2] is None)
 check("admin: the old-date message names the earliest date",
-      admin.MESSAGES["held-old-date"][1] == "Not saved: the sample date is before Jan 1, 2020.",
+      admin.MESSAGES["held-old-date"][1] == "Not saved: the sample date is before Jan 1, 2010.",
       admin.MESSAGES.get("held-old-date"))
 
 print()

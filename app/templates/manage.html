@@ -35,13 +35,15 @@
     .form-group label {
       display: block; font-weight: 600; color: #4a5568; font-size: 0.9rem; margin-bottom: 0.3rem;
     }
-    .form-group select[multiple] {
-      width: 100%; padding: 0.65rem 0.8rem; border: 1px solid #cbd5e0;
-      border-radius: 6px; font-size: 1rem; outline: none; height: auto; min-height: 160px;
+    .hood-group { border: none; padding: 0; margin-left: 0; margin-right: 0; }
+    .hood-group legend { font-weight: 600; color: #4a5568; font-size: 0.9rem; margin-bottom: 0.3rem; padding: 0; }
+    .hood-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.15rem 0.75rem; }
+    .form-group label.hood-option {
+      display: flex; align-items: center; gap: 0.5rem; font-weight: 400; color: #2d3748;
+      font-size: 0.95rem; margin: 0; padding: 0.45rem 0; cursor: pointer;
     }
-    .form-group select:focus {
-      border-color: #3182ce; box-shadow: 0 0 0 2px rgba(49,130,206,0.2);
-    }
+    .form-group .hood-option input { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; margin: 0; }
+    #hood-help.missing { color: #C53030; font-weight: 600; }
     .form-group .help { font-size: 0.8rem; color: #718096; margin-top: 0.3rem; }
     .btn-primary {
       display: inline-block; width: 100%; padding: 0.75rem; background: #2b6cb0; color: #fff;
@@ -92,23 +94,45 @@
     <div class="success-msg">{{ success }}</div>
     {% endif %}
 
+    {% if error %}
+    <div class="error-msg">{{ error }}</div>
+    {% endif %}
+
     <div class="user-info">
       <strong>Email:</strong> {{ user.email }}
     </div>
 
     <form method="post" action="/manage/{{ token }}">
-      <div class="form-group">
-        <label for="neighborhoods">Neighborhoods</label>
-        <select id="neighborhoods" name="neighborhoods" multiple required>
+      {# A checkbox list, not a multi-select: most visitors are on phones (same as sign-up). #}
+      <fieldset class="form-group hood-group">
+        <legend>Neighborhoods</legend>
+        <div class="hood-list">
           {% for hood in all_neighborhoods %}
-          <option value="{{ hood }}" {% if hood in current_neighborhoods %}selected{% endif %}>{{ hood }}</option>
+          <label class="hood-option"><input type="checkbox" name="neighborhoods" value="{{ hood }}" {% if hood in current_neighborhoods %}checked{% endif %}> {{ hood }}</label>
           {% endfor %}
-        </select>
-        <p class="help">Hold Ctrl/Cmd to select multiple neighborhoods.</p>
-      </div>
+        </div>
+        <p class="help" id="hood-help">Choose one or more.</p>
+      </fieldset>
 
       <button type="submit" class="btn-primary">Save changes</button>
     </form>
+    <script>
+      (function() {
+        // At least one neighborhood (unsubscribing is the email's own link).
+        const boxes = Array.from(document.querySelectorAll('input[name="neighborhoods"]'));
+        const help = document.getElementById('hood-help');
+        document.querySelector('form[action^="/manage/"]').addEventListener('submit', e => {
+          if (boxes.some(b => b.checked)) return;
+          e.preventDefault();
+          help.textContent = 'Please choose at least one neighborhood.';
+          help.classList.add('missing');
+          boxes[0].focus();
+        });
+        boxes.forEach(b => b.addEventListener('change', () => {
+          help.textContent = 'Choose one or more.'; help.classList.remove('missing');
+        }));
+      })();
+    </script>
     {% endif %}
 
     <footer>
