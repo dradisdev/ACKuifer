@@ -59,7 +59,7 @@
       <p>
         When you sign up for email alerts, ACKuifer stores your email address, the neighborhoods
         you choose, and dates such as when you signed up. If you send us feedback, we keep your
-        message, the page you sent it from, and your email address if you give one.
+        message, what it's about, the page you sent it from, and your email address if you give one.
       </p>
       <p>
         Addresses you type into the address search are sent to OpenStreetMap's address finder to find
@@ -97,13 +97,13 @@
         Every email we send includes an Unsubscribe link, and you can change your neighborhoods
         anytime from Manage subscriptions. When you unsubscribe, we keep your email address marked
         as unsubscribed, so we never contact you again by mistake. If you'd like it removed
-        entirely, just write to us and we'll delete it.
+        entirely, just <a href="{{ feedback_path }}?topic=request">write to us</a> and we'll delete it.
       </p>
     </div>
 
     <div class="section">
       <h3>Questions</h3>
-      <p>Contact us at <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+      <p>Contact us through our <a href="{{ feedback_path }}?topic=request">feedback form</a>.</p>
     </div>
 
     <p class="updated">Last updated {{ last_updated }}.</p>

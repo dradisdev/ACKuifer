@@ -77,6 +77,9 @@
     .tab-count { display: inline-block; min-width: 1.4em; padding: 0 0.35em; margin-left: 0.25rem; border-radius: 999px; background: #EDF2F7; color: #4a5568; font-size: 0.75rem; text-align: center; }
     .tab-count.has-items { background: #2b6cb0; color: #fff; }
     .tab-panel + .tab-panel { margin-top: 1.5rem; }
+    .feedback-item { border-top: 1px solid #e2e8f0; padding: 0.6rem 0; }
+    .feedback-meta { font-size: 0.8rem; color: #4a5568; overflow-wrap: anywhere; }
+    .feedback-message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.3rem 0; }
     h2[id], .tab-panel { scroll-margin-top: 4rem; }
     .intro, .help { font-size: 0.85rem; color: #718096; margin-bottom: 0.8rem; }
     .banner { position: sticky; top: 0; z-index: 10; display: flex; gap: 0.6rem; align-items: start; justify-content: space-between; padding: 0.6rem 0.8rem; margin-bottom: 1rem; border-radius: 4px; font-weight: 600; }
@@ -533,6 +536,31 @@
         <p class="empty-state">No subscriptions yet</p>
         {% endif %}
       </div>
+    </div>
+
+    {# F-1: what visitors sent through /feedback, newest first. #}
+    <div class="section" id="feedback">
+      <h3>Feedback ({{ feedback | length }})</h3>
+      {% if feedback %}
+      {% for f in feedback %}
+      <div class="feedback-item">
+        <div class="feedback-meta">
+          <strong>{{ feedback_topics.get(f.topic, f.topic) }}</strong>
+          &middot; {{ f.created_at.strftime('%b %-d, %Y %H:%M UTC') if f.created_at else '' }}
+          &middot; from {{ f.page or 'unknown page' }}
+          &middot; {% if f.email %}<a href="mailto:{{ f.email }}">{{ f.email }}</a>{% else %}no email given{% endif %}
+          &middot; #{{ f.id }}
+        </div>
+        <div class="feedback-message">{{ f.message }}</div>
+        <form method="post" action="/admin/feedback/delete" onsubmit="return confirm('Delete feedback #{{ f.id }}?');">
+          <input type="hidden" name="feedback_id" value="{{ f.id }}">
+          <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+        </form>
+      </div>
+      {% endfor %}
+      {% else %}
+      <p class="empty-state">No feedback yet</p>
+      {% endif %}
     </div>
     </section>
 

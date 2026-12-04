@@ -278,17 +278,17 @@ RETENTION_DAYS_AFTER_UNSUBSCRIBE: int = 30
 
 # F-3: privacy page. Linked from every public page footer and every email footer.
 PRIVACY_PATH: str = "/privacy"
-# Public contact address (Squarespace forwards it to the operator).
-CONTACT_EMAIL: str = "hello@ackuifer.org"
+# The public contact route is the feedback form (F-1): the hello@ address is no longer
+# shown on any page, so bots can't harvest it. Its Squarespace forwarding stays as is.
 # Shown on the privacy page; change it whenever the page text changes.
-PRIVACY_LAST_UPDATED: str = "December 3, 2026"
+PRIVACY_LAST_UPDATED: str = "December 4, 2026"
 
 # F-2: Terms of Use page. Linked next to Privacy on every public page and email footer.
 TERMS_PATH: str = "/terms"
 # F-8: the About PFAS page (linked from the homepage legend and the map top bar).
 PFAS_INFO_PATH: str = "/pfas-info"
 # Shown on the terms page; change it whenever the page text changes.
-TERMS_LAST_UPDATED: str = "December 3, 2026"
+TERMS_LAST_UPDATED: str = "December 4, 2026"
 # Anchor of the terms page's "About the data on ACKuifer" section.
 TERMS_ABOUT_DATA_ID: str = "about-the-data"
 # F-2: shown under report links (map popups and the results table).
@@ -357,6 +357,7 @@ ANALYTICS_EVENTS: dict = {
     "not_found": "404",
     "report_laserfiche": "Report Click: Board of Health",
     "report_massdep": "Report Click: MassDEP",
+    "feedback_submit": "Feedback Submit",
 }
 # Virtual page views (/search/<neighborhood>, /report/<neighborhood>): they show
 # in Top Pages on the Starter plan. Never an address or a street.
@@ -555,3 +556,27 @@ def check_municipal_water(lat: float, lng: float) -> bool:
 
 # Singleton settings instance — import this
 settings = Settings()
+
+
+# --- F-1: soft-launch banner and feedback form ---
+FEEDBACK_PATH: str = "/feedback"
+# Banner on the homepage and the map (not dismissible during the soft launch).
+FEEDBACK_BANNER_LEAD: str = "ACKuifer is new."
+FEEDBACK_BANNER_LINK: str = "Tell us what you think."
+# "What's this about?": stored key -> label. The label goes in the email subject for triage.
+FEEDBACK_TOPICS: dict = {
+    "general": "General feedback",
+    "result": "A result looks wrong",
+    "request": "Question or request",
+}
+FEEDBACK_DEFAULT_TOPIC: str = "general"
+FEEDBACK_MAX_MESSAGE_CHARS: int = 2000
+FEEDBACK_MAX_PAGE_CHARS: int = 200
+# Spam protection: a honeypot field plus rate limits counted in memory only (never the
+# IP: a keyed hash of it, dropped after the window). The site-wide cap bounds the
+# operator's inbox even if a sender fakes its address. Post-launch option if spam
+# gets through: Cloudflare Turnstile (FINISH_PLAN post-launch list).
+FEEDBACK_HONEYPOT_FIELD: str = "website"
+FEEDBACK_RATE_WINDOW_SECONDS: int = 3600
+FEEDBACK_MAX_PER_VISITOR: int = 5
+FEEDBACK_MAX_SITE_WIDE: int = 60

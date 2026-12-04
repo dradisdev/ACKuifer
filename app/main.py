@@ -15,7 +15,7 @@ enforce_secrets("web")
 
 from app import analytics, environment  # noqa: E402
 from app.config import NOT_FOUND_PLAIN_PREFIXES, PRIVACY_PATH, TERMS_PATH  # noqa: E402
-from app.routers import admin, api, map, signup  # noqa: E402
+from app.routers import admin, api, feedback, map, signup  # noqa: E402
 
 app = FastAPI(title="ACKuifer", version="1.0.0")
 
@@ -47,4 +47,5 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.include_router(map.router)
 app.include_router(api.router)
 app.include_router(signup.router)
+app.include_router(feedback.router)
 app.include_router(admin.router)

@@ -793,3 +793,38 @@ def send_massdep_date_alert(skipped: list) -> bool:
     except Exception:
         logger.exception("Failed to send MassDEP date alert")
         return False
+
+
+def send_feedback_email(topic_label: str, message: str, page: Optional[str], email: Optional[str],
+                        feedback_id: int) -> bool:
+    """F-1: one feedback submission to the operator. The topic leads the subject, for triage.
+
+    Reply-To is the sender's address when they gave one, so a reply goes straight back.
+    """
+    if not settings.resend_api_key or not settings.operator_email:
+        logger.warning("Cannot send feedback email — missing RESEND_API_KEY or OPERATOR_EMAIL")
+        return False
+
+    resend.api_key = settings.resend_api_key
+    body = html_escape(message).replace("\n", "<br>")
+    html = (
+        f"<p><strong>{html_escape(topic_label)}</strong></p>"
+        f"<p>{body}</p>"
+        f"<p style=\"color:#718096;\">Sent from: {html_escape(page or 'unknown page')}<br>"
+        f"Email: {html_escape(email) if email else 'not given'}</p>"
+        f'<p><a href="{settings.base_url}/admin#feedback">Feedback in the admin dashboard</a> (#{feedback_id})</p>'
+    )
+    msg = {
+        "from": settings.email_from,
+        "to": [settings.operator_email],
+        "subject": f"ACKuifer feedback: {topic_label}",
+        "html": html,
+    }
+    if email:
+        msg["reply_to"] = email
+    try:
+        resend.Emails.send(msg)
+        return True
+    except Exception:
+        logger.exception("Failed to send feedback email")
+        return False

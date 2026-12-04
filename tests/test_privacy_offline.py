@@ -32,7 +32,7 @@ logging.disable(logging.CRITICAL)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.config import CONTACT_EMAIL, PRIVACY_LAST_UPDATED, PRIVACY_PATH, settings  # noqa: E402
+from app.config import FEEDBACK_PATH, PRIVACY_LAST_UPDATED, PRIVACY_PATH, settings  # noqa: E402
 from app.main import app  # noqa: E402
 from app.notifications import email  # noqa: E402
 from app.routers import map as map_router, signup as signup_router  # noqa: E402
@@ -63,15 +63,16 @@ check("privacy page no longer has 'About the data'", "About the data" not in pag
 check("privacy page says 'address search', not 'map search'",
       "address search" in flat and "map search" not in flat)
 check("privacy page names OpenStreetMap", "OpenStreetMap" in page)
-check("privacy page shows the contact address", f'mailto:{CONTACT_EMAIL}' in page)
+check("privacy page: contact through the feedback form, no email address (F-1)",
+      f'href="{FEEDBACK_PATH}?topic=request"' in page and "mailto:" not in page and "@ackuifer" not in page)
 check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 
 # 2. Every public page links to it. New templates count as public unless listed here.
 # search_handoff.html is never seen: it replaces itself with the map at once.
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "privacy.html",
-              "search_handoff.html", "_analytics.html"}
+              "search_handoff.html", "_analytics.html", "_feedback_banner.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
-check("found the 10 public templates", len(public) == 10, public)
+check("found the 11 public templates (F-1 adds feedback.html)", len(public) == 11, public)
 link = f'href="{PRIVACY_PATH}"'
 for env_name, templates in (("map", map_router.templates), ("signup", signup_router.templates)):
     for name in public:

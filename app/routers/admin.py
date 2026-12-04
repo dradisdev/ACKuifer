@@ -27,6 +27,7 @@ from app.config import (
     MCL,
     PARSE_STATUS_DISMISSED,
     EARLIEST_PLAUSIBLE_SAMPLE_DATE,
+    FEEDBACK_TOPICS,
     classify_result_status,
     sample_date_problem,
     settings,
@@ -34,6 +35,7 @@ from app.config import (
 from app.database import SessionLocal, get_db
 from app.geo.street_names import street_from_address
 from app.held_reports import dismiss_held, list_held, parse_total, preview_held, publish_held
+from app.models.feedback import Feedback
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.scraper import ScrapeRun, SeenDocument
 from app.models.users import Subscription, User
@@ -104,11 +106,14 @@ MESSAGES = {
     "run-started": ("ok", "{ref} crawl started. Refresh in a few minutes to see it under Status."),
     "run-busy": ("error", "{ref} crawl is already running. Nothing new was started."),
     "config-saved": ("ok", "Content saved. The site shows it at once."),
+    "feedback-deleted": ("ok", "Feedback #{ref} deleted."),
+    "feedback-gone": ("error", "Not changed: that feedback is no longer there."),
 }
 _REF_RE = re.compile(r"^[A-Za-z0-9. \-]{1,64}$")
 # Sections a redirect may return to (the hide form is posted from several).
 _ANCHORS = {"todo", "status", "records", "subscribers", "settings", "held-reports", "parse-errors",
-            "geocode-queue", "discrepancy-queue", "hidden-records", "hide-unhide", "editable-content"}
+            "geocode-queue", "discrepancy-queue", "hidden-records", "hide-unhide", "editable-content",
+            "feedback"}
 
 
 def _done(code: str, anchor: str, ref="") -> RedirectResponse:
@@ -315,6 +320,9 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
         .all()
     )
 
+    # --- F-1: feedback, newest first ---
+    feedback = db.query(Feedback).order_by(Feedback.created_at.desc(), Feedback.id.desc()).all()
+
     held = list_held(db)
     todo_count = len(held) + len(discrepancy_queue) + len(geocode_queue) + len(lf_errors) + len(sd_errors)
 
@@ -335,6 +343,8 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
         "total_confirmed": total_confirmed,
         "with_mobile": with_mobile,
         "hood_counts": hood_counts,
+        "feedback": feedback,
+        "feedback_topics": FEEDBACK_TOPICS,
         "config_map": config_map,
         "deadmans_window": settings.deadmans_window_days,
     })
@@ -685,3 +695,18 @@ def save_config(request: Request, db: Session = Depends(get_db)):
     db.commit()
 
     return _done("config-saved", "editable-content")
+
+
+# --- F-1: feedback ---
+
+@router.post("/feedback/delete")
+def feedback_delete(request: Request, feedback_id: str = Form(...), db: Session = Depends(get_db)):
+    if not _is_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    row = db.get(Feedback, int(feedback_id)) if feedback_id.isdigit() else None
+    if row is None:
+        return _done("feedback-gone", "feedback")
+    db.delete(row)
+    db.commit()
+    logger.info("Feedback #%s deleted", feedback_id)
+    return _done("feedback-deleted", "feedback", feedback_id)

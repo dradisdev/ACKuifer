@@ -12,6 +12,9 @@ from fastapi.templating import Jinja2Templates
 from app import analytics, environment
 from app.config import (
     ABOVE_LIMIT_LABEL,
+    FEEDBACK_BANNER_LEAD,
+    FEEDBACK_BANNER_LINK,
+    FEEDBACK_PATH,
     HOME_MAP_BOUNDS,
     HOME_MAP_CLUSTER_RADIUS_PX,
     HOME_MAP_PADDING_PX,
@@ -38,6 +41,9 @@ templates.env.globals["above_limit_label"] = ABOVE_LIMIT_LABEL
 templates.env.globals["privacy_path"] = PRIVACY_PATH
 templates.env.globals["terms_path"] = TERMS_PATH
 templates.env.globals["pfas_info_path"] = PFAS_INFO_PATH
+templates.env.globals["feedback_path"] = FEEDBACK_PATH
+templates.env.globals["feedback_banner_lead"] = FEEDBACK_BANNER_LEAD
+templates.env.globals["feedback_banner_link"] = FEEDBACK_BANNER_LINK
 analytics.register(templates)
 environment.register(templates)
 templates.env.globals["search_handoff_key"] = SEARCH_HANDOFF_KEY
