@@ -1,0 +1,5 @@
+{#- F-1: soft-launch banner on the homepage and the map. Not dismissible (operator 2026-12-03). -#}
+<div class="feedback-banner" style="background:#ebf8ff;border-bottom:1px solid #bee3f8;color:#2a4365;font-size:0.85rem;line-height:1.4;text-align:center;padding:0.4rem 0.75rem;">
+  {{ feedback_banner_lead | default("ACKuifer is new.") }}
+  <a href="{{ feedback_path | default('/feedback') }}" style="color:#2b6cb0;font-weight:600;">{{ feedback_banner_link | default("Tell us what you think.") }}</a>
+</div>

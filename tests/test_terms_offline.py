@@ -31,7 +31,7 @@ logging.disable(logging.CRITICAL)
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import (  # noqa: E402
-    CONTACT_EMAIL,
+    FEEDBACK_PATH,
     FEED_PRIVATE_FIELDS,
     PRIVACY_PATH,
     REPORT_LINK_NOTE,
@@ -73,7 +73,9 @@ check("terms page: records 'published by', not 'hosted by'",
 check("terms page names the four categories",
       all(w in flat for w in ("Non-detect (", "Detect (up to 20", "High (above 20)", "Hazard (90 or more")))
 check("terms page lists the five things users agree not to do", flat.count("<li>") == 5, flat.count("<li>"))
-check("terms page shows the contact address", f"mailto:{CONTACT_EMAIL}" in page)
+check("terms page: contact through the feedback form, no email address (F-1)",
+      f'href="{FEEDBACK_PATH}"' in page and f'href="{FEEDBACK_PATH}?topic=result"' in page
+      and "mailto:" not in page and "@ackuifer" not in page)
 check("terms page shows the last-updated date", f"Last updated {TERMS_LAST_UPDATED}." in flat)
 
 # 2. Terms and privacy link to each other, without the map link or "Learn about PFAS"
@@ -86,9 +88,9 @@ for name, html in (("terms", page), ("privacy", privacy)):
 
 # 3. Every public page links to the terms page; admin pages and emails
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "terms.html",
-              "search_handoff.html", "_analytics.html"}
+              "search_handoff.html", "_analytics.html", "_feedback_banner.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
-check("found the 10 public templates", len(public) == 10, public)
+check("found the 11 public templates (F-1 adds feedback.html)", len(public) == 11, public)
 link = f'href="{TERMS_PATH}"'
 for env_name, templates in (("map", map_router.templates), ("signup", signup_router.templates)):
     for name in public:

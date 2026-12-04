@@ -14,7 +14,7 @@ from app import analytics, environment
 from app.config import (
     ABOVE_LIMIT_LABEL,
     ABOUT_PFAS_RESOURCES,
-    CONTACT_EMAIL,
+    FEEDBACK_PATH,
     IH_THRESHOLD,
     MCL,
     PRIVACY_LAST_UPDATED,
@@ -44,6 +44,7 @@ templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["above_limit_label"] = ABOVE_LIMIT_LABEL
 templates.env.globals["privacy_path"] = PRIVACY_PATH
 templates.env.globals["terms_path"] = TERMS_PATH
+templates.env.globals["feedback_path"] = FEEDBACK_PATH
 analytics.register(templates)
 environment.register(templates)
 
@@ -73,7 +74,6 @@ def pfas_info(request: Request):
 def privacy(request: Request):
     return templates.TemplateResponse("privacy.html", {
         "request": request,
-        "contact_email": CONTACT_EMAIL,
         "last_updated": PRIVACY_LAST_UPDATED,
     })
 
@@ -83,7 +83,6 @@ def privacy(request: Request):
 def terms(request: Request):
     return templates.TemplateResponse("terms.html", {
         "request": request,
-        "contact_email": CONTACT_EMAIL,
         "last_updated": TERMS_LAST_UPDATED,
         "about_data_id": TERMS_ABOUT_DATA_ID,
     })

@@ -27,6 +27,7 @@ from app import held_reports  # noqa: E402
 from app.config import DISCREPANCY_ACCEPTED_KEY_PREFIX  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app.geo import neighborhood  # noqa: E402
+from app.models.feedback import Feedback  # noqa: E402
 from app.models.results import PfasResult, SourceDiscoveryResult  # noqa: E402
 from app.models.scraper import ScrapeRun, SeenDocument  # noqa: E402
 from app.models.site_config import SiteConfig  # noqa: E402
@@ -44,7 +45,7 @@ def check(name, ok, detail=""):
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 Base.metadata.create_all(engine, tables=[t.__table__ for t in (
-    PfasResult, SourceDiscoveryResult, SeenDocument, ScrapeRun, SiteConfig, User, Subscription)])
+    PfasResult, SourceDiscoveryResult, SeenDocument, ScrapeRun, SiteConfig, User, Subscription, Feedback)])
 Session = sessionmaker(bind=engine)
 
 # The crawler health check and its alert email are tested elsewhere.
