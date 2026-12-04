@@ -31,6 +31,7 @@ from app.config import (
     GEOCODE_STAND_IN_POINT,
     NOTIFIABLE_RUN_STATUSES,
     classify_result_status,
+    sample_date_problem,
     settings,
 )
 from app.database import SessionLocal
@@ -1616,6 +1617,16 @@ def run_massdep_scraper(
             run.parse_errors = stats["parse_errors"]
             db.commit()
 
+    # Samples skipped for an impossible date: the operator hears by email. The
+    # document is marked read, so each is announced once (also in the run's errors).
+    if stats.get("date_held"):
+        try:
+            from app.notifications.email import send_massdep_date_alert
+            if not send_massdep_date_alert(stats["date_held"]):
+                logger.error("MassDEP date alert was not sent; the samples are in this run's errors")
+        except Exception:
+            logger.exception("MassDEP date alert failed; the samples are in this run's errors")
+
     # Send notifications if the run finished (a degraded run still read some
     # pages) and found new results
     if final_status in NOTIFIABLE_RUN_STATUSES and stats["new_docs_parsed"] > 0:
@@ -1742,12 +1753,20 @@ def _save_location(loc: dict, doc_url: str, stats: dict):
     existing non-null values are never overwritten. Recalculates
     pfas6_sum and result_status after merging.
     """
-    geo = _geocode_location(loc)
-
     sample_date = _parse_sample_date(loc.get("sample_date"))
     sample_date_val = sample_date.date() if sample_date else None
 
     well_id = loc.get("well_id", "unknown")
+    # A future or implausibly old date is a typo: held (not stored), like a lab
+    # hold, and listed in the run's errors for the operator.
+    date_problem = sample_date_problem(sample_date_val)
+    if date_problem:
+        logger.warning("  Held (not stored), %s: %s", well_id, date_problem)
+        stats["errors"].append({"doc_id": doc_url, "error": f"{well_id}: {date_problem}"})
+        stats.setdefault("date_held", []).append((doc_url, well_id, date_problem))
+        return
+
+    geo = _geocode_location(loc)
     medium = loc.get("medium", "groundwater")
     depth_ft = loc.get("depth_ft")
     depth_str = str(depth_ft) if depth_ft is not None else None

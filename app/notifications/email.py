@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.config import (
     DIGEST_UTM_PARAMS,
+    ABOVE_LIMIT_LABEL,
+    EARLIEST_PLAUSIBLE_SAMPLE_DATE,
     MCL,
     PRIVACY_PATH,
     RETEST_WINDOW_DAYS,
@@ -240,7 +242,7 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
         bg = "#FFF5F5" if highlight else "#FFFFFF"
         bold = "font-weight:700;" if highlight else ""
         value_color = "color:#E53E3E;" if r["above_mcl"] else ""
-        mcl_badge = ' <span style="color:#E53E3E;font-weight:700;font-size:12px;">Above MCL</span>' if r["above_mcl"] else ""
+        mcl_badge = f' <span style="color:#E53E3E;font-weight:700;font-size:12px;">{ABOVE_LIMIT_LABEL}</span>' if r["above_mcl"] else ""
         doc_link = f'<a href="{r["source_doc_url"]}" style="color:#2B6CB0;text-decoration:none;">View report</a>' if r["source_doc_url"] else "\u2014"
 
         # Retest indicator
@@ -755,4 +757,39 @@ def send_held_reports_alert(held: list) -> bool:
         return True
     except Exception:
         logger.exception("Failed to send held-report alert")
+        return False
+
+
+def send_massdep_date_alert(skipped: list) -> bool:
+    """Tell the operator about MassDEP samples not stored because of an impossible date.
+
+    skipped: (document URL, sample location, reason). MassDEP has no hand-entry
+    queue: check the PDF and correct by hand if the sample is real.
+    """
+    if not settings.resend_api_key or not settings.operator_email:
+        logger.warning("Cannot send MassDEP date alert — missing RESEND_API_KEY or OPERATOR_EMAIL")
+        return False
+
+    resend.api_key = settings.resend_api_key
+    rows = "".join(
+        f'<li>{html_escape(location)}: {html_escape(reason)} '
+        f'(<a href="{html_escape(url.split("#")[0])}">PDF</a>)</li>'
+        for url, location, reason in skipped
+    )
+    html = (
+        f"<p>{len(skipped)} MassDEP sample(s) were not published because the sample date "
+        f"can't be right (in the future, or before {EARLIEST_PLAUSIBLE_SAMPLE_DATE:%b %-d, %Y}).</p>"
+        f"<ul>{rows}</ul>"
+        "<p>Check each PDF; a real sample with a mistyped date needs a hand correction.</p>"
+    )
+    try:
+        resend.Emails.send({
+            "from": settings.email_from,
+            "to": [settings.operator_email],
+            "subject": f"ACKuifer: {len(skipped)} MassDEP sample(s) skipped for an impossible date",
+            "html": html,
+        })
+        return True
+    except Exception:
+        logger.exception("Failed to send MassDEP date alert")
         return False

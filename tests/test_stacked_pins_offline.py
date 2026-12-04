@@ -54,7 +54,7 @@ else:
         script = "\n".join([
             "const STATUS_COLORS = {'NON-DETECT': '#38a169', 'DETECT': '#ECC94B', 'HIGH-DETECT': '#dd6b20', 'HAZARD': '#e53e3e'};",
             "const SOURCE_LABELS = {laserfiche: 'Board of Health', massdep: 'MassDEP Source Discovery'};",
-            "const MCL = 20.0; const REPORT_NOTE = 'NOTE';",
+            "const MCL = 20.0; const REPORT_NOTE = 'NOTE'; const ABOVE_LIMIT = 'Above state limit';",
             f"const IS_ADMIN = {'true' if debug_admin else 'false'}; const DEBUG_MODE = true; let adminDebugMode = true;",
             js_function("isDebugActive"),
             re.search(r"^const STATUS_WORDS = .*?;$", html, re.M).group(0),
@@ -110,7 +110,11 @@ else:
     check("Sesachacha: one line each, newest first, as a history (no same-day heading)",
           pop.count('class="pp-line"') == 2 and pop.find("19.1 ppt") < pop.find("23.7 ppt") and "Same day" not in pop, pop)
     check("each line has value, status, date and report link",
-          "Detect" in pop and "Dec 2, 2025" in pop and '<span class="pp-mcl">Above MCL</span>' in pop and "High" not in pop and pop.count(">Report</a>") == 2, pop)
+          "Detect" in pop and "Dec 2, 2025" in pop and '<span class="pp-mcl">Above state limit</span>' in pop and "High" not in pop and pop.count(">Report</a>") == 2, pop)
+    check("two lines per result: dot, value, status; then date and Report link in grey (operator 2026-12-03)",
+          re.search(r'<div class="pp-main"><span class="dot"[^>]*></span><span class="popup-value">19\.1 ppt</span> Detect</div>\s*'
+                    r'<div class="pp-meta">Dec 2, 2025 · <a [^>]*>Report</a></div>', pop) is not None, pop)
+    check("plain language: no 'MCL' in the popup text", "MCL" not in re.sub(r'class="pp-mcl"', '', pop), pop)
     check("the street and source are shown once", pop.count("Sesachacha Road") == 1 and pop.count("Board of Health") == 1)
     check("the Public record line appears once, after the list",
           pop.count('class="report-note"') == 1 and pop.rfind(">Report</a>") < pop.find('class="report-note"'))
@@ -134,6 +138,9 @@ else:
     check("an older date after the wells reads as history",
           "Same day, 2 separate wells:" in mw and mw.find("Same day") < mw.find("Jan 1, 2024"))
     sd = out.get("sd", "")
+    check("Hazard is just red 'Hazard' (operator 2026-12-03)",
+          '<span class="pp-mcl">Hazard</span>' in sd and "Hazard ·" not in sd and sd.count("Above state limit") == 1, sd)
+    check("Hummock-style High is 'Above state limit'", '<span class="pp-mcl">Above state limit</span>' in sd, sd)
     check("MassDEP same-day results are samples, not wells",
           "Same day, 2 separate samples:" in sd and "Before treatment" in sd and "After treatment" in sd, sd)
     par = out.get("paren", "")
@@ -145,6 +152,12 @@ else:
           "A Road" in ud and "B Road" in ud and ud.count(">Report</a>") == 1 and ud.count('class="report-note"') == 1)
     check("ID lines only for a logged-in admin", "popup-debug" in run(debug_admin=True).get("popup", ""))
 
+# Same-day group has no indent: every result lines up on one left edge.
+check("same-day wells are not indented", ".pp-wells {" not in html and "border-left: 2px solid #e2e8f0" not in html)
+check("the table uses the same plain-language label",
+      "${aboveMCL ? ' ' + ABOVE_LIMIT : ''}</td>" in html and "Above MCL" not in html
+      and "const ABOVE_LIMIT = {{ above_limit_label | default('Above state limit') | tojson }};" in html)
+
 # Admin-only ID lines: a logged-out visitor's page says so, whatever the browser remembers.
 check("the remembered ID toggle is ignored unless logged in as admin",
       "let adminDebugMode = IS_ADMIN && localStorage.getItem('ackuifer_admin_debug') === 'true';" in html
@@ -155,6 +168,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql://offline:offline@127.0.0.1:1/
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 page = TestClient(app).get("/map?debug=1").text
+check("the label reaches the map page from config", 'const ABOVE_LIMIT = "Above state limit";' in page)
 check("logged out, /map?debug=1 has no admin or debug flag on",
       "const IS_ADMIN = false;" in page and "const DEBUG_MODE = false;" in page)
 

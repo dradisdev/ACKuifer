@@ -46,7 +46,7 @@ settings.email_from = "alerts@example.com"
 settings.base_url = "https://example.test"
 
 _mod("app")
-_mod("app.config", PRIVACY_PATH="/privacy", TERMS_PATH="/terms", DIGEST_UTM_PARAMS={"utm_source": "digest"}, MCL=70, RETEST_WINDOW_DAYS=365, SMS_THRESHOLD=1000.0,
+_mod("app.config", ABOVE_LIMIT_LABEL="Above state limit", EARLIEST_PLAUSIBLE_SAMPLE_DATE=__import__("datetime").date(2010, 1, 1), PRIVACY_PATH="/privacy", TERMS_PATH="/terms", DIGEST_UTM_PARAMS={"utm_source": "digest"}, MCL=70, RETEST_WINDOW_DAYS=365, SMS_THRESHOLD=1000.0,
      NOTIFIABLE_RUN_STATUSES=("success",), settings=settings)
 
 class PfasResult:

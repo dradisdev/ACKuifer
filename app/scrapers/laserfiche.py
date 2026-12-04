@@ -33,7 +33,7 @@ from playwright.sync_api import sync_playwright, Page
 from app.config import (
     settings, classify_result_status, FALLBACK_NEIGHBORHOOD, MCL, NOTIFIABLE_RUN_STATUSES, PFAS_COMPOUNDS,
     LASERFICHE_EXCLUDED_NAME_WORDS, LASERFICHE_FOLDER_WALK_PREFIXES, LASERFICHE_PROPERTY_FILES_PATH,
-    LASERFICHE_SEARCH_NAMES,
+    LASERFICHE_SEARCH_NAMES, sample_date_problem,
 )
 from app.database import SessionLocal
 from app.models.results import PfasResult
@@ -1282,6 +1282,13 @@ def _process_document(
             sample_date = _parse_date(date_str)
         elif parsed.get("sample_date"):
             sample_date = _parse_date(parsed["sample_date"])
+
+        # A future or implausibly old date is a typo (a name ending _30360714
+        # for 2026-07-14): hold it for hand entry rather than publish it.
+        date_problem = sample_date_problem(sample_date.date() if sample_date else None)
+        if date_problem:
+            _hold(stats, doc_id, date_problem, actual_map_number, parcel_number, date_str, parsed)
+            return
 
         # Extract street name
         street_name = _extract_street_name(parsed.get("sample_address"))

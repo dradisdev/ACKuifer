@@ -19,13 +19,16 @@ from sqlalchemy.orm import Session
 
 from app import environment
 from app.config import (
+    ABOVE_LIMIT_LABEL,
     DISCREPANCY_ACCEPTED_KEY_PREFIX,
     DISCREPANCY_TOLERANCE_PPT,
     GEOCODE_LAT_RANGE,
     GEOCODE_LNG_RANGE,
     MCL,
     PARSE_STATUS_DISMISSED,
+    EARLIEST_PLAUSIBLE_SAMPLE_DATE,
     classify_result_status,
+    sample_date_problem,
     settings,
 )
 from app.database import SessionLocal, get_db
@@ -40,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 templates = Jinja2Templates(directory="app/templates")
+templates.env.globals["above_limit_label"] = ABOVE_LIMIT_LABEL
 environment.register(templates)
 
 # Simple session store: token -> expiry timestamp
@@ -78,6 +82,7 @@ MESSAGES = {
     "held-dismissed": ("ok", "Report {ref} dismissed. Nothing was published."),
     "held-invalid": ("error", "Not saved: the total must be ND or a number, and the date a real date."),
     "held-future-date": ("error", "Not saved: the sample date is after today."),
+    "held-old-date": ("error", f"Not saved: the sample date is before {EARLIEST_PLAUSIBLE_SAMPLE_DATE:%b %-d, %Y}."),
     "held-unconfirmed": ("error", "Not saved: review the values, then press Publish on the review page."),
     "held-not-held": ("error", "Not saved: report {ref} is no longer waiting, or already has a result."),
     "error-retry": ("ok", "Report {ref} will be read again on the next crawl."),
@@ -529,6 +534,8 @@ def _held_entry(total: str, sample_date: str):
         return value, sampled, "invalid"
     if sampled and sampled > date.today():
         return value, sampled, "future-date"
+    if sample_date_problem(sampled):
+        return value, sampled, "old-date"
     return value, sampled, None
 
 

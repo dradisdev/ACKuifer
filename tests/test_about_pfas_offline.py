@@ -57,9 +57,10 @@ mcl, ih = f"{MCL:g}", f"{IH_THRESHOLD:g}"
 check("thresholds on the page are the map's (20 and 90)", (mcl, ih) == ("20", "90"), (mcl, ih))
 check("Non-detect or Detect: up to 20 ppt meets the standard",
       f"<strong>Non-detect</strong> or <strong>Detect</strong> (up to {mcl} ppt): meets the Massachusetts" in flat)
-check("High: above 20 ppt exceeds the standard, and explains Above MCL",
+check("High: above 20 ppt exceeds the standard; the map marks these Above state limit (no MCL jargon)",
       f"<strong>High</strong> (above {mcl} ppt): exceeds" in flat
-      and 'the map marks these "Above MCL", for Maximum Contaminant Level' in flat.replace("&#34;", '"').replace("&quot;", '"'))
+      and 'the map marks these "Above state limit")' in flat.replace("&#34;", '"').replace("&quot;", '"')
+      and "Maximum Contaminant Level" not in flat and "Above MCL" not in flat)
 check("Hazard: 90 ppt or more", f"<strong>Hazard</strong> ({ih} ppt or more): the level MassDEP" in flat)
 check("the map classifies the edges the same way",
       classify_result_status(MCL) == "DETECT"

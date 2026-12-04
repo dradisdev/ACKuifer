@@ -81,7 +81,7 @@ def _no_db():
     raise RuntimeError("no database in offline tests")
 
 _mod("app")
-_mod("app.config", PRIVACY_PATH="/privacy", TERMS_PATH="/terms", FEED_PRIVATE_FIELDS=("map_number", "parcel_number"), DIGEST_UTM_PARAMS={"utm_source": "digest"}, MCL=20.0, SMS_THRESHOLD=16.0, RETEST_WINDOW_DAYS=60,
+_mod("app.config", ABOVE_LIMIT_LABEL="Above state limit", EARLIEST_PLAUSIBLE_SAMPLE_DATE=__import__("datetime").date(2010, 1, 1), PRIVACY_PATH="/privacy", TERMS_PATH="/terms", FEED_PRIVATE_FIELDS=("map_number", "parcel_number"), DIGEST_UTM_PARAMS={"utm_source": "digest"}, MCL=20.0, SMS_THRESHOLD=16.0, RETEST_WINDOW_DAYS=60,
      OLDER_REPORT_LABEL=LABEL, OLDER_REPORT_SHORT=SHORT, TRACE_NOTE=_config_constant("TRACE_NOTE"),
      LAB_ESTIMATE_NOTE=_config_constant("LAB_ESTIMATE_NOTE"),
      OLDER_REPORT_MIN_AGE_DAYS=MIN_AGE, STREET_SUFFIXES=_config_constant("STREET_SUFFIXES"),
