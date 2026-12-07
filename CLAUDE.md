@@ -16,7 +16,7 @@ Work flows dev → staging → main.
 - Migrations and data-mutating scripts are rehearsed in staging before they touch production.
 - The `scripts/` directory is gitignored BY DESIGN: the repo is public, and ad-hoc
   diagnostics/local tooling stay private by default. The ops scripts already tracked
-  there (backfill_pattern_a.py, etc.) remain tracked and commit normally. Publishing
+  there (find_inconsistent_pfas6.py, etc.) remain tracked and commit normally. Publishing
   a NEW script is a deliberate act: `git add -f scripts/<name>.py`. If `git add`
   warns that `scripts` is ignored, that's this policy working — not an error.
 
@@ -24,7 +24,6 @@ Work flows dev → staging → main.
 Use conventional commits: feat:, fix:, chore:, docs:
 
 ## Stack
-Python 3.11+, FastAPI, PostgreSQL, Playwright, Mapbox GL JS, Railway deployment.
 Local dev is macOS — use python3, not python.
 
 ## Key Rules
@@ -34,3 +33,13 @@ Local dev is macOS — use python3, not python.
 - Run existing tests before committing if tests exist
 - Data-mutating scripts must require `--expect-env` and verify DB identity
   (inet_server_addr + current_database + row count) before any write
+
+## Pausing
+If work stalls (blocked, waiting on something external, failing repeatedly) or the
+operator says they're stopping for the day, offer to run `/pause`. It records a
+"Resume here" checklist in `FINISH_PLAN.md`, pushes the feature branch as a backup,
+and logs the pause. `/next` resumes from that checklist.
+
+## Session Log
+`SESSION_LOG.md` holds two dated lines per completed or paused item, appended by `/next` or `/pause`
+(newest at the bottom). It is public: no hosts, IPs, credentials, or house numbers.

@@ -4,7 +4,7 @@ import hashlib
 import logging
 import secrets
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -20,9 +20,12 @@ from app.config import (
     settings,
 )
 from app.database import SessionLocal, get_db
+from app.geo.street_names import street_from_address
+from app.held_reports import dismiss_held, list_held, parse_total, preview_held, publish_held
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.scraper import ScrapeRun, SeenDocument
 from app.models.users import Subscription, User
+from app.scrapers.report_totals import reportable_sum
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +145,8 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
 
     # --- PFAS6 discrepancy review queue (query-time; no migration) ---
     # Lab-math class: stored pfas6_sum (the lab's certified total) disagrees
-    # with the raw sum of the six component columns by more than tolerance.
+    # with the six component columns, added as the lab does (D-10: only values
+    # at or above the reporting limit), by more than tolerance.
     # Hidden records are excluded, so the HIDE action removes the row.
     _component_cols = ("pfos", "pfoa", "pfhxs", "pfna", "pfhpa", "pfda")
     _tol = Decimal(str(DISCREPANCY_TOLERANCE_PPT))
@@ -157,10 +161,7 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
     )
     discrepancy_queue = []
     for _r in _disc_candidates:
-        _comp_sum = sum(
-            (getattr(_r, _c) if getattr(_r, _c) is not None else Decimal(0))
-            for _c in _component_cols
-        )
+        _comp_sum = reportable_sum(getattr(_r, _c) for _c in _component_cols)
         _diff = _r.pfas6_sum - _comp_sum
         if abs(_diff) > _tol:
             discrepancy_queue.append({"r": _r, "comp_sum": _comp_sum, "diff": _diff})
@@ -200,6 +201,8 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
         "lf_status": lf_status,
         "sd_status": sd_status,
         "lf_errors": lf_errors,
+        "held_reports": list_held(db),
+        "held_message": request.query_params.get("held", ""),
         "sd_errors": sd_errors,
         "geocode_queue": geocode_queue,
         "discrepancy_queue": discrepancy_queue,
@@ -321,6 +324,84 @@ def override_pfas6(
         )
 
     return RedirectResponse(url="/admin#discrepancy-queue", status_code=303)
+
+
+# --- Held reports: hand entry (D-10) ---
+
+def _held_entry(total: str, sample_date: str):
+    """(total, sample date, problem): problem is an outcome code when the entry can't be used."""
+    value = parse_total(total)
+    try:
+        sampled = date.fromisoformat(sample_date) if sample_date else None
+    except ValueError:
+        sampled = None
+    if value is None or (sample_date and sampled is None):
+        return value, sampled, "invalid"
+    if sampled and sampled > date.today():
+        return value, sampled, "future-date"
+    return value, sampled, None
+
+
+def _held_redirect(outcome: str):
+    return RedirectResponse(url=f"/admin?held={outcome}#held-reports", status_code=303)
+
+
+@router.post("/held/review", response_class=HTMLResponse)
+def held_review(
+    request: Request,
+    doc_id: str = Form(...),
+    total: str = Form(...),
+    sample_date: str = Form(""),
+    street_name: str = Form(""),
+    trace: bool = Form(False),
+    db: Session = Depends(get_db),
+):
+    """Show exactly what will be published before anything is saved."""
+    if not _is_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    value, sampled, problem = _held_entry(total, sample_date)
+    if problem:
+        return _held_redirect(problem)
+    preview = preview_held(db, doc_id, value, sampled, street_from_address(street_name), trace)
+    if preview is None:
+        return _held_redirect("not-held")
+    return templates.TemplateResponse("admin_held_confirm.html", {
+        "request": request,
+        "p": preview,
+        "form": {"doc_id": doc_id, "total": total, "sample_date": sample_date,
+                 "street_name": street_name, "trace": trace},
+    })
+
+
+@router.post("/held/publish")
+def held_publish(
+    request: Request,
+    doc_id: str = Form(...),
+    total: str = Form(...),
+    sample_date: str = Form(""),
+    street_name: str = Form(""),
+    trace: bool = Form(False),
+    confirmed: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    if not _is_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    if confirmed != "yes":  # only the review page sends this
+        return _held_redirect("unconfirmed")
+    value, sampled, problem = _held_entry(total, sample_date)
+    if problem:
+        return _held_redirect(problem)
+    if publish_held(db, doc_id, value, sampled, street_from_address(street_name), trace):
+        return _held_redirect("published")
+    return _held_redirect("not-held")
+
+
+@router.post("/held/dismiss")
+def held_dismiss(request: Request, doc_id: str = Form(...), db: Session = Depends(get_db)):
+    if not _is_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    dismiss_held(db, doc_id)
+    return RedirectResponse(url="/admin?held=dismissed#held-reports", status_code=303)
 
 
 # --- Manual scraper triggers ---

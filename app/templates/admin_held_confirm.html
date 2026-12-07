@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Review Held Report</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1a1a1a; background: #f0f2f5; line-height: 1.5; font-size: 14px;
+    }
+    .topbar { padding: 0.5rem 1rem; background: #1a3a5c; color: #fff; }
+    .topbar h1 { font-size: 1rem; font-weight: 700; }
+    .container { max-width: 640px; margin: 0 auto; padding: 1rem; }
+    h2 { font-size: 1.15rem; color: #1a3a5c; margin-bottom: 0.8rem; }
+    .section { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; width: 40%; padding: 0.5rem 0.6rem; color: #4a5568; font-weight: 600; vertical-align: top; }
+    td { padding: 0.5rem 0.6rem; font-weight: 600; }
+    tr + tr th, tr + tr td { border-top: 1px solid #edf2f7; }
+    .note { font-size: 0.8rem; color: #718096; font-weight: 400; }
+    .warn { color: #9B2C2C; background: #FED7D7; padding: 0.5rem 0.7rem; border-radius: 4px; margin-bottom: 0.6rem; }
+    .actions { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+    .btn { display: inline-block; padding: 0.55rem 1.1rem; border: none; border-radius: 4px; font-size: 0.9rem; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .btn-primary { background: #2b6cb0; color: #fff; }
+    .btn-secondary { background: #EDF2F7; color: #1a3a5c; }
+  </style>
+</head>
+<body>
+  <div class="topbar"><h1>ACKuifer Admin</h1></div>
+  <div class="container">
+    <h2>Check before publishing report {{ p.doc_id }}</h2>
+    <div class="section">
+      <p style="margin-bottom:0.8rem;">Compare each value with the
+        <a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ p.doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener">lab report</a>.
+        Publishing puts this result on the public map at once.</p>
+      {% if p.above_mcl %}<p class="warn">This total is above the MCL (20 ppt): it will show as Above MCL.</p>{% endif %}
+      {% if not p.sample_date %}<p class="warn">No sample date: the result will show without a date.</p>{% endif %}
+      {% if not p.street_name %}<p class="warn">No street name: the map will use the parcel's street.</p>{% endif %}
+      {% if p.trace_ignored %}<p class="warn">Trace is only kept on an ND total, so it will not be saved.</p>{% endif %}
+      <table>
+        <tr><th>PFAS6 total</th>
+            <td>{% if p.total == 0 %}Non-detect{% else %}{{ p.total }} ppt{% endif %}
+              <span class="note">({{ p.status }})</span></td></tr>
+        <tr><th>Sample date</th><td>{{ p.sample_date.strftime('%B %-d, %Y') if p.sample_date else 'none' }}</td></tr>
+        <tr><th>Street (as shown publicly)</th><td>{{ p.street_name or 'none' }}</td></tr>
+        <tr><th>Neighborhood</th><td>{{ p.neighborhood }} <span class="note">(map {{ p.map_number or '?' }}, parcel {{ p.parcel_number or '?' }})</span></td></tr>
+        <tr><th>Trace note on the map</th><td>{{ 'yes' if p.trace else 'no' }}</td></tr>
+        {% if p.same_parcel_results %}
+        <tr><th>Other results on this parcel</th><td>{{ p.same_parcel_results }} <span class="note">(their pins share this spot)</span></td></tr>
+        {% endif %}
+      </table>
+    </div>
+    <div class="actions">
+      <form method="post" action="/admin/held/publish">
+        <input type="hidden" name="doc_id" value="{{ form.doc_id }}">
+        <input type="hidden" name="total" value="{{ form.total }}">
+        <input type="hidden" name="sample_date" value="{{ form.sample_date }}">
+        <input type="hidden" name="street_name" value="{{ form.street_name }}">
+        {% if form.trace %}<input type="hidden" name="trace" value="true">{% endif %}
+        <input type="hidden" name="confirmed" value="yes">
+        <button type="submit" class="btn btn-primary">Publish</button>
+      </form>
+      <a class="btn btn-secondary" href="/admin#held-reports">Back without saving</a>
+    </div>
+  </div>
+</body>
+</html>

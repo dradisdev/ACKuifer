@@ -84,6 +84,7 @@
     .mapboxgl-popup-content { padding: 12px 16px; font-size: 0.85rem; line-height: 1.5; }
     .popup-source { font-size: 0.75rem; color: #718096; }
     .popup-value { font-weight: 700; }
+    .popup-note { font-size: 0.75rem; color: #4a5568; }
     .popup-debug { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #999; font-family: monospace; }
     /* Admin debug toggle button */
     #debug-toggle-btn {
@@ -113,7 +114,6 @@
           type="text"
           name="address"
           placeholder="Enter address..."
-          value="{{ search_address }}"
           style="padding:0.3rem 0.5rem;border:1px solid #cbd5e0;border-radius:4px;font-size:0.85rem;width:200px;"
         >
         <button type="submit"
@@ -205,11 +205,48 @@ const SOURCE_LABELS = {
 };
 const MCL = 20.0;
 let allResults = [];
-const _urlParams = new URLSearchParams(window.location.search);
-const _searchLat = parseFloat(_urlParams.get('lat')) || null;
-const _searchLng = parseFloat(_urlParams.get('lng')) || null;
-const _searchNeighborhood = _urlParams.get('neighborhood') || null;
-const _searchError = _urlParams.get('search_error') || null;
+// F-3 privacy: a search never goes into a URL. POST /search answers with a tiny
+// page that hands the result over in this tab's sessionStorage (never sent to the
+// server) and replaces itself with GET /map?neighborhood=<name>. So no history
+// entry is a form post, and reload/Back/Forward never re-send the form (Safari
+// re-posted even after history.replaceState). The spot and typed address then
+// live in this entry's history.state, so reload/Back/Forward restore the search.
+let _search = null;
+let _searchError = null;
+let _searchAddress = '';
+// True only on the page a search just produced (not on a reload or Back restore):
+// the place for A-1's "Map Search" event, with _searchNeighborhood as its property.
+let _searchFresh = false;
+let _handoff = null;
+try {
+  const key = {{ search_handoff_key | default("") | tojson }};
+  _handoff = JSON.parse(sessionStorage.getItem(key) || 'null');
+  sessionStorage.removeItem(key);
+  if (_handoff && !(Date.now() - _handoff.t <= {{ search_handoff_max_age_ms | default(0) }})) _handoff = null;
+} catch (e) { _handoff = null; }
+if (_handoff) {
+  _search = _handoff.search || null;
+  _searchError = _handoff.error || null;
+  _searchAddress = _handoff.address || '';
+  _searchFresh = _search !== null;
+  try {
+    history.replaceState(_search ? { search: _search, address: _searchAddress } : null, '', location.href);
+  } catch (e) { /* history unavailable: a reload shows the neighborhood view */ }
+} else if (history.state && history.state.search) {
+  _search = history.state.search;
+  _searchAddress = history.state.address || '';
+}
+if (_searchAddress) {
+  const box = document.querySelector('input[name="address"]');
+  if (box) box.value = _searchAddress;
+}
+const _searchLat = _search ? _search.lat : null;
+const _searchLng = _search ? _search.lng : null;
+const _searchNeighborhood = (_search && _search.neighborhood) || null;
+// F-3: neighborhood view from /map?neighborhood=<name> (a shared link), or the
+// searched neighborhood; the server sends null for an unknown name.
+const _hoodView = {{ hood_view | default(none) | tojson }};
+const _alertNeighborhood = _searchNeighborhood || (_hoodView && _hoodView.name) || null;
 if (_searchError) {
   const errDiv = document.createElement('div');
   errDiv.style.cssText = 'background:#fff3cd;color:#856404;border:1px solid #ffc107;padding:0.75rem 1rem;margin:0.5rem 1rem;border-radius:6px;font-size:0.9rem;';
@@ -305,6 +342,7 @@ function buildPopupHtml(r) {
       <strong>${r.street_name || 'Unknown location'}</strong><br>
       <span class="popup-value">${valueStr}</span>
       ${aboveMCL ? ' <span style="color:#e53e3e;font-weight:700;">Above MCL</span>' : ''}<br>
+      ${r.trace_note ? `<span class="popup-note">${r.trace_note}</span><br>` : ''}
       ${formatDate(r.sample_date)}<br>
       <span class="popup-source">${SOURCE_LABELS[r.source] || r.source}</span><br>
       ${r.source_doc_url ? `<a href="${r.source_doc_url}" target="_blank" rel="noopener">View report</a>` : ''}
@@ -449,13 +487,21 @@ map.on('load', () => {
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     }
   });
+  // A shared neighborhood link (no search in this tab): show that neighborhood.
+  if (_searchLat === null && _hoodView) {
+    if (_hoodView.bounds) {
+      map.fitBounds(_hoodView.bounds, { padding: 40, maxZoom: 15, speed: 1.2 });
+    } else {
+      map.flyTo({ center: _hoodView.center, zoom: {{ hood_zoom | default(13) }}, speed: 1.2 });
+    }
+  }
   loadData();
 });
-// Update "Get alerts" link to carry neighborhood into signup when a search is active
-if (_searchNeighborhood) {
+// Update "Get alerts" link to carry the neighborhood into signup (search or shared link)
+if (_alertNeighborhood) {
   const alertLink = document.getElementById('get-alerts-link');
   if (alertLink) {
-    alertLink.href = `/signup?neighborhood=${encodeURIComponent(_searchNeighborhood)}`;
+    alertLink.href = `/signup?neighborhood=${encodeURIComponent(_alertNeighborhood)}`;
   }
 }
 </script>
@@ -463,6 +509,7 @@ if (_searchNeighborhood) {
     MassDEP Source Discovery results reflect a targeted contamination investigation
     and are not representative of typical residential well conditions.
     Board of Health results reflect voluntary and pre-sale residential well tests.
+    <a href="{{ privacy_path }}" style="color:#744210;">Privacy</a>
   </div>
 </body>
 </html>

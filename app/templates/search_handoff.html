@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>ACKuifer — Map</title>
+  {#- F-3: the response to POST /search. It passes the result to the map in this
+      tab's sessionStorage (never sent to the server) and replaces itself with a
+      normal GET of the map, so this form post never stays in the browser history.
+      No analytics here: the map page records the search. -#}
+  <script>
+    (function () {
+      try {
+        var handoff = {{ handoff | tojson }};
+        handoff.t = Date.now();
+        sessionStorage.setItem({{ search_handoff_key | tojson }}, JSON.stringify(handoff));
+      } catch (e) { /* storage blocked: the map still opens at the neighborhood */ }
+      location.replace({{ map_url | tojson }});
+    })();
+  </script>
+  <noscript><meta http-equiv="refresh" content="0;url={{ map_url }}"></noscript>
+</head>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;padding:2rem;color:#4a5568;">
+  <p>Opening the map&hellip; <a href="{{ map_url }}">Continue</a></p>
+</body>
+</html>

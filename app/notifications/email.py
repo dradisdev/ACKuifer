@@ -3,18 +3,33 @@
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from html import escape as html_escape
+from typing import Optional
 
 import resend
 from sqlalchemy.orm import Session
 
-from app.config import MCL, RETEST_WINDOW_DAYS, SMS_THRESHOLD, settings
+from app.config import MCL, PRIVACY_PATH, RETEST_WINDOW_DAYS, SMS_THRESHOLD, settings
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.users import Subscription, User
 
 logger = logging.getLogger(__name__)
 
 # Reuse the street-name cleaning logic from api.py for Source Discovery display
-from app.routers.api import _clean_sd_street_name
+from app.geo.street_names import normalize_street_name
+from app.routers.api import _clean_sd_street_name, older_report_label, strip_unit_designator
+
+
+def _footer_note_html() -> str:
+    """Closing footer line shared by the digest, confirmation and reconfirmation emails.
+
+    F-3: carries the Privacy link, built from BASE_URL like every other emailed link.
+    """
+    return f"""<p style="font-size:12px;color:#A0AEC0;margin:8px 0 0 0;">
+        ACKuifer is an independent public-interest service. Your email is never shared.
+        <a href="{settings.base_url}" style="color:#A0AEC0;">ackuifer.org</a> &middot;
+        <a href="{settings.base_url}{PRIVACY_PATH}" style="color:#A0AEC0;">Privacy</a>
+      </p>"""
 
 
 def _format_date(d) -> str:
@@ -34,13 +49,13 @@ def _format_value(pfas6_sum) -> str:
 def _result_to_email_row(result, source: str) -> dict:
     """Normalize a PfasResult or SourceDiscoveryResult into a dict for the email template."""
     if source == "laserfiche":
-        street = result.street_name or "Unknown location"
+        street = normalize_street_name(strip_unit_designator(result.street_name)) or "Unknown location"
         doc_url = (
             f"https://portal.laserfiche.com/Portal/DocView.aspx"
             f"?id={result.laserfiche_doc_id}&repo=r-ec7bdbfe"
         )
     else:
-        street = _clean_sd_street_name(result.sample_location)
+        street = normalize_street_name(_clean_sd_street_name(result.sample_location))
         doc_url = result.source_doc_url.split("#")[0] if result.source_doc_url else None
 
     pfas6 = float(result.pfas6_sum) if result.pfas6_sum is not None else 0.0
@@ -59,6 +74,8 @@ def _result_to_email_row(result, source: str) -> dict:
         "retest": False,
         "retest_arrow": "",
         "retest_prev_value": "",
+        # D-3b: only Laserfiche results can carry the older-report label.
+        "older_report_label": older_report_label(result) if source == "laserfiche" else None,
     }
 
 
@@ -224,6 +241,11 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
             )
 
         street_display = f'{r["street_name"]}{retest_badge}'
+        if r.get("older_report_label"):
+            label = html_escape(r["older_report_label"])
+            street_display += (
+                f'<br><span style="font-size:12px;color:#718096;font-style:italic;">{label}</span>'
+            )
 
         return f"""<tr style="background:{bg};">
   <td style="padding:10px 12px;border-bottom:1px solid #EDF2F7;{bold}">{street_display}</td>
@@ -303,10 +325,7 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
         <a href="{manage_url}" style="color:#2B6CB0;text-decoration:none;">Manage subscriptions</a> &middot;
         <a href="{unsubscribe_url}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
       </p>
-      <p style="font-size:12px;color:#A0AEC0;margin:8px 0 0 0;">
-        ACKuifer is an independent public-interest service. Your email is never shared.
-        <a href="{settings.base_url}" style="color:#A0AEC0;">ackuifer.org</a>
-      </p>
+      {_footer_note_html()}
     </div>
   </div>
 
@@ -347,10 +366,7 @@ def _build_reconfirmation_html(user_email: str, reconfirm_url: str, unsubscribe_
       <p style="font-size:13px;color:#718096;margin:0;">
         <a href="{unsubscribe_url}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe instead</a>
       </p>
-      <p style="font-size:12px;color:#A0AEC0;margin:8px 0 0 0;">
-        ACKuifer is an independent public-interest service. Your email is never shared.
-        <a href="{settings.base_url}" style="color:#A0AEC0;">ackuifer.org</a>
-      </p>
+      {_footer_note_html()}
     </div>
   </div>
 
@@ -359,13 +375,53 @@ def _build_reconfirmation_html(user_email: str, reconfirm_url: str, unsubscribe_
 </html>"""
 
 
+def _aware_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def subscription_cutoff(user, neighborhood: str) -> Optional[datetime]:
+    """When this user subscribed to this neighborhood (latest, if duplicated)."""
+    times = [
+        _aware_utc(s.created_at)
+        for s in (user.subscriptions or [])
+        if s.neighborhood == neighborhood and s.created_at is not None
+    ]
+    return max(times) if times else None
+
+
+def is_new_for_subscriber(user, neighborhood: str, discovered_at: Optional[datetime]) -> bool:
+    """D-7: a subscriber only hears about results discovered after they subscribed.
+
+    Unknown times count as "not new", so a gap in the data can never flood anyone.
+    """
+    cutoff = subscription_cutoff(user, neighborhood)
+    found = _aware_utc(discovered_at)
+    if cutoff is None or found is None:
+        return False
+    return found > cutoff
+
+
 def send_neighborhood_digest(
     neighborhood: str,
     new_lf_results: list,
     new_sd_results: list,
     db: Session,
-) -> int:
+    discovered_at: Optional[dict] = None,
+) -> tuple[int, int]:
     """Send a digest email to all subscribers of a neighborhood.
+
+    Results are marked notified only if at least one subscriber was actually
+    sent the digest. If every send fails (e.g. a stale RESEND_API_KEY or a
+    Resend outage), notified_at stays NULL so the next run retries them (D-9).
+    A partial failure still marks them, so recipients who got it aren't re-sent.
+
+    Each subscriber only gets the results discovered after they subscribed to
+    this neighborhood (D-7). Results no current subscriber is eligible for are
+    marked notified: every future subscription is newer still, so nobody ever will be.
+    `discovered_at` maps id(result) -> discovery time; when omitted, a result's
+    own `discovered_at` attribute is used.
 
     Args:
         neighborhood: Neighborhood name.
@@ -374,23 +430,26 @@ def send_neighborhood_digest(
         db: Database session.
 
     Returns:
-        Number of emails sent.
+        (sent, failed): emails sent, and sends that raised.
     """
     if not settings.resend_api_key:
         logger.warning("RESEND_API_KEY not configured — skipping email digest")
-        return 0
+        return 0, 0
 
     resend.api_key = settings.resend_api_key
 
-    # Build normalized rows for template
-    rows = []
+    # Build normalized rows for template, keeping each row's discovery time
+    discovered_at = discovered_at or {}
+    items = []
     for r in new_lf_results:
-        rows.append(_result_to_email_row(r, "laserfiche"))
+        items.append((_result_to_email_row(r, "laserfiche"),
+                      discovered_at.get(id(r), getattr(r, "discovered_at", None))))
     for r in new_sd_results:
-        rows.append(_result_to_email_row(r, "massdep"))
+        items.append((_result_to_email_row(r, "massdep"),
+                      discovered_at.get(id(r), getattr(r, "discovered_at", None))))
 
-    if not rows:
-        return 0
+    if not items:
+        return 0, 0
 
     # Query active, confirmed subscribers for this neighborhood
     subscribers = (
@@ -406,13 +465,19 @@ def send_neighborhood_digest(
 
     if not subscribers:
         logger.info("No subscribers for %s — skipping digest", neighborhood)
-        return 0
-
-    count = len(rows)
-    subject = f"ACKuifer: {count} new PFAS result{'s' if count != 1 else ''} in {neighborhood}"
+        return 0, 0
 
     sent = 0
+    failed = 0
+    eligible = 0
     for user in subscribers:
+        rows = [row for row, found in items if is_new_for_subscriber(user, neighborhood, found)]
+        if not rows:
+            continue  # D-7: nothing discovered since this subscriber signed up
+        eligible += 1
+        count = len(rows)
+        subject = f"ACKuifer: {count} new PFAS result{'s' if count != 1 else ''} in {neighborhood}"
+
         # Import here to avoid circular imports at module level
         from app.notifications.tokens import generate_manage_token, generate_unsubscribe_token
 
@@ -433,7 +498,28 @@ def send_neighborhood_digest(
             sent += 1
             logger.info("Digest email sent to %s for %s", user.email, neighborhood)
         except Exception:
+            failed += 1
             logger.exception("Failed to send digest to %s", user.email)
+
+    if eligible == 0:
+        logger.info(
+            "No subscriber of %s is eligible for these %d result(s) (all discovered before "
+            "they subscribed); marking notified without sending",
+            neighborhood, len(items),
+        )
+    elif sent == 0:
+        # Nobody got it: leave notified_at NULL so the next run retries.
+        logger.error(
+            "Digest for %s failed for all %d subscriber(s); %d result(s) left un-notified for retry",
+            neighborhood, failed, len(items),
+        )
+        return sent, failed
+
+    if failed:
+        logger.error(
+            "Digest for %s failed for %d of %d subscriber(s); results marked notified",
+            neighborhood, failed, sent + failed,
+        )
 
     # Mark results as notified
     now = datetime.now(timezone.utc)
@@ -443,7 +529,7 @@ def send_neighborhood_digest(
         r.notified_at = now
     db.commit()
 
-    return sent
+    return sent, failed
 
 
 def send_confirmation_email(user: User, db: Session) -> bool:
@@ -499,10 +585,7 @@ def send_confirmation_email(user: User, db: Session) -> bool:
       <p style="font-size:13px;color:#718096;margin:0;">
         Didn't sign up? <a href="{unsubscribe_url}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
       </p>
-      <p style="font-size:12px;color:#A0AEC0;margin:8px 0 0 0;">
-        ACKuifer is an independent public-interest service. Your email is never shared.
-        <a href="{settings.base_url}" style="color:#A0AEC0;">ackuifer.org</a>
-      </p>
+      {_footer_note_html()}
     </div>
   </div>
 
@@ -560,10 +643,11 @@ def send_reconfirmation_email(user: User, db: Session) -> bool:
         return False
 
 
-def send_deadmans_alert(source: str, last_run_at) -> bool:
+def send_deadmans_alert(source: str, last_run_at, reason: Optional[str] = None) -> bool:
     """Send a dead man's switch alert to the operator.
 
-    Called when a scraper hasn't run successfully within DEADMANS_WINDOW_DAYS.
+    Called when a scraper hasn't run successfully within DEADMANS_WINDOW_DAYS,
+    or (with `reason`) when its latest run looks incomplete (D-2).
     """
     if not settings.resend_api_key or not settings.operator_email:
         logger.warning("Cannot send dead man's alert — missing RESEND_API_KEY or OPERATOR_EMAIL")
@@ -577,6 +661,16 @@ def send_deadmans_alert(source: str, last_run_at) -> bool:
     else:
         last_run_str = "Never"
 
+    if reason:
+        summary = f"The <strong>{source_label}</strong> scraper's latest run looks incomplete. {html_escape(reason)}"
+        subject = f"ACKuifer ALERT: {source_label} run incomplete"
+    else:
+        summary = (
+            f"The <strong>{source_label}</strong> scraper has not completed a successful run "
+            f"within the last <strong>{settings.deadmans_window_days} days</strong>."
+        )
+        subject = f"ACKuifer ALERT: {source_label} scraper overdue"
+
     html = f"""<!DOCTYPE html>
 <html>
 <head><meta charset="UTF-8"></head>
@@ -587,8 +681,7 @@ def send_deadmans_alert(source: str, last_run_at) -> bool:
   </div>
   <div style="background:#FFFFFF;padding:20px;border-radius:0 0 8px 8px;border:1px solid #E2E8F0;border-top:none;">
     <p style="color:#1A202C;font-size:14px;line-height:1.6;">
-      The <strong>{source_label}</strong> scraper has not completed a successful run
-      within the last <strong>{settings.deadmans_window_days} days</strong>.
+      {summary}
     </p>
     <p style="color:#4A5568;font-size:14px;margin-top:12px;">
       Last successful run: <strong>{last_run_str}</strong>
@@ -606,11 +699,41 @@ def send_deadmans_alert(source: str, last_run_at) -> bool:
         resend.Emails.send({
             "from": settings.email_from,
             "to": [settings.operator_email],
-            "subject": f"ACKuifer ALERT: {source_label} scraper overdue",
+            "subject": subject,
             "html": html,
         })
         logger.warning("Dead man's switch alert sent for %s to %s", source, settings.operator_email)
         return True
     except Exception:
         logger.exception("Failed to send dead man's switch alert for %s", source)
+        return False
+
+def send_held_reports_alert(held: list) -> bool:
+    """Tell the operator which reports are waiting for hand entry (D-10).
+
+    `held` is [(doc_id, reason)]. No addresses or values are included.
+    """
+    if not settings.resend_api_key or not settings.operator_email:
+        logger.warning("Cannot send held-report alert — missing RESEND_API_KEY or OPERATOR_EMAIL")
+        return False
+
+    resend.api_key = settings.resend_api_key
+    rows = "".join(
+        f"<li>Report {html_escape(str(doc_id))}: {html_escape(reason)}</li>" for doc_id, reason in held
+    )
+    html = (
+        f"<p>{len(held)} lab report(s) could not be read with certainty and are not published.</p>"
+        f"<ul>{rows}</ul>"
+        f'<p><a href="{settings.base_url}/admin#held-reports">Enter them in the admin dashboard</a></p>'
+    )
+    try:
+        resend.Emails.send({
+            "from": settings.email_from,
+            "to": [settings.operator_email],
+            "subject": f"ACKuifer: {len(held)} report(s) held for entry",
+            "html": html,
+        })
+        return True
+    except Exception:
+        logger.exception("Failed to send held-report alert")
         return False

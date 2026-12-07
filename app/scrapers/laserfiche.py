@@ -20,36 +20,22 @@ from typing import Optional
 
 from playwright.sync_api import sync_playwright, Page
 
-from app.config import settings, classify_result_status, FALLBACK_NEIGHBORHOOD, MCL
+from app.config import settings, classify_result_status, FALLBACK_NEIGHBORHOOD, MCL, NOTIFIABLE_RUN_STATUSES, PFAS_COMPOUNDS
 from app.database import SessionLocal
 from app.models.results import PfasResult
 from app.models.scraper import SeenDocument, ScrapeRun
 from app.geo import resolve_location
+from app.geo.street_names import street_from_address
+from app.held_reports import hold_report, send_held_alert
+from app.scrapers.report_totals import (
+    HOLD_ND_CONTRADICTED,
+    certified_total,
+    contradicts_nd,
+    layout_compounds,
+    trace_below_limit,
+)
 
 logger = logging.getLogger(__name__)
-
-# --- All 18 PFAS compounds (from prototype) ---
-# (short_name, long_name, in_pfas6)
-PFAS_COMPOUNDS = [
-    ("PFOS", "PERFLUOROOCTANESULFONIC ACID", True),
-    ("PFOA", "PERFLUOROOCTANOIC ACID", True),
-    ("PFHxS", "PERFLUOROHEXANESULFONIC ACID", True),
-    ("PFNA", "PERFLUORONONANOIC ACID", True),
-    ("PFHpA", "PERFLUOROHEPTANOIC ACID", True),
-    ("PFDA", "PERFLUORODECANOIC ACID", True),
-    ("PFBS", "PERFLUOROBUTANESULFONIC ACID", False),
-    ("PFDoA", "PERFLUORODODECANOIC ACID", False),
-    ("PFHxA", "PERFLUOROHEXANOIC ACID", False),
-    ("PFTA", "PERFLUOROTETRADECANOIC ACID", False),
-    ("PFTrDA", "PERFLUOROTRIDECANOIC ACID", False),
-    ("PFUnA", "PERFLUOROUNDECANOIC ACID", False),
-    ("NEtFOSAA", "N-ETHYL PERFLUOROOCTANESULFONAMIDOACETIC ACID", False),
-    ("NMeFOSAA", "N-METHYL PERFLUOROOCTANESULFONAMIDOACETIC ACID", False),
-    ("11Cl-PF3OUdS", "11-CHLOROEICOSAFLUORO-3-OXAUNDECANE-1-SULFONIC ACID", False),
-    ("9Cl-PF3ONS", "9-CHLOROHEXADECAFLUORO-3-OXANONE-1-SULFONIC ACID", False),
-    ("ADONA", "4,8-DIOXA-3H-PERFLUORONONANOIC ACID", False),
-    ("HFPO-DA", "HEXAFLUOROPROPYLENE OXIDE DIMER ACID", False),
-]
 
 # Laserfiche viewer UI chrome that contaminates plain-text extraction
 UI_GARBAGE = [
@@ -109,65 +95,219 @@ def _parse_parcel_folder_name(parent_map_number: str, folder_name: str) -> tuple
 # Playwright navigation helpers (from prototype)
 # =============================================================================
 
-def _navigate_and_wait(page: Page, folder_id: str) -> bool:
-    try:
-        page.goto(_browse_url(folder_id), timeout=30000)
-        page.wait_for_load_state("networkidle", timeout=15000)
-        page.wait_for_timeout(2000)
+class PortalBlockedError(RuntimeError):
+    """The portal's bot check (Cloudflare) kept refusing us; stop the run."""
+
+
+# Markers of the Cloudflare "Performing security verification" page that the
+# portal serves instead of the folder when it rate-limits a client.
+_BLOCK_STATUSES = (403, 429)
+_BLOCK_TEXT_MARKERS = ("Performing security verification", "challenges.cloudflare.com")
+
+# Consecutive folders that stayed blocked after every retry, across the run.
+# Reset by reset_block_state() at the start of each run.
+_block_state = {"consecutive": 0}
+
+
+def reset_block_state() -> None:
+    _block_state["consecutive"] = 0
+
+
+def _is_blocked(page: Page, response) -> bool:
+    if response is not None and response.status in _BLOCK_STATUSES:
         return True
-    except Exception as e:
-        logger.warning("Error navigating to folder %s: %s", folder_id, e)
+    try:
+        html = page.content()
+    except Exception:
         return False
+    return any(marker in html for marker in _BLOCK_TEXT_MARKERS)
 
 
-def _extract_all_links_with_scroll(page: Page, max_scrolls: int = 50) -> list[dict]:
-    """Scroll through virtualized list and extract all browse/doc links."""
-    all_items = {}
+def _navigate_and_wait(
+    page: Page,
+    folder_id: str,
+    label: str = "",
+    failures: Optional[list] = None,
+) -> bool:
+    """Open a folder, retrying on failure, timeout or bot check.
 
-    scroll_script = """
-    () => {
-        const candidates = document.querySelectorAll(
-            'div, section, main, [class*="list"], [class*="content"], '
-            + '[class*="scroll"], [class*="grid"]'
-        );
-        for (const el of candidates) {
-            if (el.scrollHeight > el.clientHeight + 50) {
-                el.scrollTop += 300;
-                return true;
-            }
-        }
-        return false;
-    }
+    Pauses before every load to keep the request rate polite. A bot-check
+    page is never treated as an empty folder: we back off and retry, and if
+    it persists the folder is recorded as blocked. After too many blocked
+    folders in a row, PortalBlockedError stops the run so it can't finish
+    as a hollow "success". Folders that still fail are appended to
+    `failures` (when given) so the run reports them instead of skipping
+    them silently.
     """
+    attempts = 1 + settings.laserfiche_nav_retries
+    last_error = "unknown"
+    blocked = False
+    for attempt in range(1, attempts + 1):
+        page.wait_for_timeout(settings.laserfiche_folder_delay_ms)
+        try:
+            response = page.goto(_browse_url(folder_id), timeout=30000)
+            blocked = _is_blocked(page, response)
+            if not blocked:
+                page.wait_for_load_state("networkidle", timeout=15000)
+                page.wait_for_timeout(2000)
+                blocked = _is_blocked(page, None)
+            if not blocked:
+                _block_state["consecutive"] = 0
+                return True
+            last_error = "blocked by portal bot check (Cloudflare)"
+        except Exception as e:
+            last_error = str(e)
+            blocked = False
+        logger.warning(
+            "Error navigating to folder %s (%s), attempt %d/%d: %s",
+            folder_id, label or "?", attempt, attempts, last_error,
+        )
+        if blocked and attempt < attempts:
+            page.wait_for_timeout(settings.laserfiche_block_backoff_seconds * 1000)
 
-    for _ in range(max_scrolls):
-        for link in page.query_selector_all('a[href*="Browse"]'):
+    logger.error("Giving up on folder %s (%s) after %d attempts", folder_id, label or "?", attempts)
+    if failures is not None:
+        failures.append({"id": folder_id, "name": label, "error": last_error[:200]})
+    if blocked:
+        _block_state["consecutive"] += 1
+        if _block_state["consecutive"] >= settings.laserfiche_max_consecutive_blocks:
+            raise PortalBlockedError(
+                f"Portal bot check blocked {_block_state['consecutive']} folders in a row "
+                f"(last: {label or folder_id}); stopping the run"
+            )
+    return False
+
+
+# Scroll the folder list one screen down. The list is a PrimeNG virtual
+# scroller (.p-virtualscroller) that renders only the rows on screen. Before
+# the fix, the crawler scrolled the first scrollable-looking div, which since
+# July 2026 is an overflow:hidden wrapper (DIV.v-outer), so the list never moved
+# and only the first screen (~30 rows) was collected.
+_SCROLL_LIST_JS = """
+async (redrawTimeoutMs) => {
+    // Wait until the list has redrawn after a scroll, so the next read sees the
+    // new rows rather than the old ones (otherwise a screen of rows is skipped).
+    // The timeout keeps this from hanging if animation frames are throttled.
+    const redrawn = () => new Promise((resolve) => {
+        const t = setTimeout(resolve, redrawTimeoutMs);
+        requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); resolve(); }));
+    });
+    const isScrollable = (e) => {
+        const oy = getComputedStyle(e).overflowY;
+        return (oy === 'auto' || oy === 'scroll') && e.scrollHeight > e.clientHeight + 1;
+    };
+    let el = null;
+    for (const v of document.querySelectorAll('.p-virtualscroller')) {
+        if (isScrollable(v)) { el = v; break; }
+    }
+    if (!el) {
+        // Fallback: nearest scrollable ancestor of a folder/document link.
+        const link = document.querySelector('a[href*="Browse"], a[href*="DocView"]');
+        let e = link ? link.parentElement : null;
+        while (e && !isScrollable(e)) e = e.parentElement;
+        el = e;
+    }
+    if (!el) return {scrollable: false, atBottom: true};
+    el.scrollTop = el.scrollTop + Math.max(el.clientHeight - 40, 40);
+    await redrawn();
+    return {
+        scrollable: true,
+        atBottom: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+    };
+}
+"""
+
+_ENTRY_COUNT_RE = re.compile(r"\b(\d[\d,]*)\s+Entr(?:y|ies)\b")
+# An empty folder shows this in the table instead of an "N Entries" figure.
+_EMPTY_FOLDER_RE = re.compile(r"\bNo results found\b", re.IGNORECASE)
+
+
+def _parse_entry_count(text: str) -> Optional[int]:
+    """Parse the portal's "N Entries" figure from page text (0 for an empty folder)."""
+    match = _ENTRY_COUNT_RE.search(text or "")
+    if match:
+        return int(match.group(1).replace(",", ""))
+    return 0 if _EMPTY_FOLDER_RE.search(text or "") else None
+
+
+def _read_entry_count(page: Page) -> Optional[int]:
+    """The portal's own count of entries in the open folder, or None."""
+    try:
+        return _parse_entry_count(page.inner_text("body"))
+    except Exception:
+        return None
+
+
+def _list_folder(page: Page, label: str, stats: dict) -> list[dict]:
+    """List the open folder and record it in stats["short_folders"] if it came
+    up short of the portal's "N Entries" figure (D-2 coverage guard)."""
+    links = _extract_all_links_with_scroll(page)
+    expected = _read_entry_count(page)
+    if expected is not None and len(links) < expected:
+        logger.warning("Short listing: %s collected %d of %d", label, len(links), expected)
+        stats["short_folders"].append({"name": label, "collected": len(links), "expected": expected})
+    return links
+
+
+def _final_status(stats: dict, map_filter: Optional[str]) -> tuple[str, Optional[str]]:
+    """Status for a run that finished without crashing.
+
+    "degraded": some folder was short or failed to load, so coverage is incomplete.
+    "partial": a clean run limited to one map (a test run, not a full crawl).
+    "success": a clean full run.
+    """
+    short, failed = stats["short_folders"], stats["failed_folders"]
+    if short or failed:
+        cap = settings.laserfiche_degraded_folder_names_max
+        names = [f"{f['name']} ({f['collected']}/{f['expected']})" for f in short]
+        names += [f"{f['name']} (failed to load)" for f in failed]
+        message = f"{len(short)} short folder(s), {len(failed)} failed folder(s): " + ", ".join(names[:cap])
+        if len(names) > cap:
+            message += f", and {len(names) - cap} more"
+        return "degraded", message[:2000]
+    if map_filter:
+        return "partial", None
+    return "success", None
+
+
+def _collect_visible_links(page: Page, all_items: dict) -> None:
+    for selector, kind in (('a[href*="Browse"]', "folder"), ('a[href*="DocView"]', "document")):
+        for link in page.query_selector_all(selector):
             try:
                 href = link.get_attribute("href") or ""
                 name = link.inner_text().strip().split("\n")[0]
                 match = re.search(r"id=(\d+)", href)
                 if match and name:
-                    fid = match.group(1)
-                    if fid not in all_items:
-                        all_items[fid] = {"type": "folder", "id": fid, "name": name}
+                    item_id = match.group(1)
+                    if item_id not in all_items:
+                        all_items[item_id] = {"type": kind, "id": item_id, "name": name}
             except Exception:
                 pass
 
-        for link in page.query_selector_all('a[href*="DocView"]'):
-            try:
-                href = link.get_attribute("href") or ""
-                name = link.inner_text().strip().split("\n")[0]
-                match = re.search(r"id=(\d+)", href)
-                if match and name:
-                    did = match.group(1)
-                    if did not in all_items:
-                        all_items[did] = {"type": "document", "id": did, "name": name}
-            except Exception:
-                pass
 
-        page.evaluate(scroll_script)
-        page.wait_for_timeout(300)
+def _extract_all_links_with_scroll(page: Page, max_scrolls: Optional[int] = None) -> list[dict]:
+    """Scroll the folder's virtual list to the bottom and collect every link.
 
+    Stops when the list is at the bottom (or doesn't scroll) and the last
+    few passes found nothing new, or at the max_scrolls safety cap.
+    """
+    cap = max_scrolls or settings.laserfiche_max_scroll_passes
+    stale_limit = settings.laserfiche_stale_scroll_passes
+    all_items: dict = {}
+    stale = 0
+
+    for _ in range(cap):
+        before = len(all_items)
+        _collect_visible_links(page, all_items)
+        state = page.evaluate(_SCROLL_LIST_JS, settings.laserfiche_scroll_redraw_timeout_ms)
+        page.wait_for_timeout(settings.laserfiche_scroll_settle_ms)
+        stale = stale + 1 if len(all_items) == before else 0
+        if state.get("atBottom") and stale >= stale_limit:
+            break
+    else:
+        logger.warning("Scroll cap (%d passes) reached; listing may be incomplete", cap)
+
+    _collect_visible_links(page, all_items)
     return list(all_items.values())
 
 
@@ -271,29 +411,63 @@ def _strip_ui_chrome(text: str) -> str:
 
 
 def _extract_street_name(address: str) -> Optional[str]:
-    """Extract street name from full address, stripping house number."""
-    if not address:
-        return None
-    # Take portion before first comma
-    street_part = address.split(",")[0].strip()
-    # Strip leading house number + optional letter suffix (e.g. "30R")
-    street_part = re.sub(r"^\d+[A-Za-z]?\s+", "", street_part)
-    return street_part if street_part else None
+    """Street name from a full address, house number stripped, standard spelling."""
+    return street_from_address(address)
+
+
+class ReportBlocked(Exception):
+    """The portal showed its bot check instead of the report."""
+
+
+def _viewer_page_count(body_text: str) -> Optional[int]:
+    """The viewer toolbar's "/ N", which comes before the report text.
+
+    Reports need not print "Page N of M", so only the viewer's own count says
+    how many pages there are (D-10).
+    """
+    m = re.search(r"\n[ \t]*/[ \t]*(\d+)[ \t]*\n", body_text)
+    return int(m.group(1)) if m else None
+
+
+def _collect_pages(page: Page, first_body: str) -> tuple[str, Optional[str]]:
+    """Text of every page, plus why it is incomplete (None when all were read)."""
+    total = _viewer_page_count(first_body)
+    if total is None:
+        return first_body, "the viewer showed no page count"
+    if total > settings.laserfiche_report_max_pages:
+        return first_body, f"report has {total} pages, over the {settings.laserfiche_report_max_pages}-page limit"
+    bodies = [first_body]
+    for _ in range(2, total + 1):
+        try:
+            next_btn = page.query_selector('[aria-label*="next" i], [title*="next" i]')
+            if not (next_btn and next_btn.is_visible()):
+                break
+            next_btn.click()
+            page.wait_for_timeout(settings.laserfiche_report_page_wait_ms)
+            bodies.append(page.inner_text("body"))
+        except Exception:
+            break
+    if len(bodies) < total:
+        return "\n".join(bodies), f"only {len(bodies)} of {total} pages could be read"
+    return "\n".join(bodies), None
 
 
 def _parse_report(page: Page, doc_id: str) -> Optional[dict]:
     """Open a Laserfiche document in plain-text mode and parse PFAS data.
 
     Returns None if the plain-text view could not be opened. Otherwise
-    returns the dict produced by _parse_report_text.
+    returns the dict produced by _parse_report_text, with hold_reason set if
+    not every page could be read. Raises ReportBlocked on the bot check.
 
     This function does only the Playwright-driven work of fetching the
     plain-text content from Laserfiche. All parsing logic lives in
     _parse_report_text, which is a pure function over a string and
     therefore testable without a browser.
     """
-    page.goto(_doc_url(doc_id))
+    response = page.goto(_doc_url(doc_id))
     page.wait_for_load_state("networkidle")
+    if _is_blocked(page, response):
+        raise ReportBlocked(f"bot check on document {doc_id}")
     page.wait_for_timeout(2000)
 
     # Click "Plain Text" link
@@ -321,31 +495,13 @@ def _parse_report(page: Page, doc_id: str) -> Optional[dict]:
     if not clicked:
         return None
 
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(settings.laserfiche_report_page_wait_ms)
 
-    # Detect total pages
-    body_text = page.inner_text("body")
-    total_pages = 1
-    page_match = re.search(r"Page\s+\d+\s+of\s+(\d+)", body_text)
-    if page_match:
-        total_pages = int(page_match.group(1))
-
-    # Collect text from all pages
-    all_content = body_text
-    for _ in range(2, total_pages + 1):
-        try:
-            next_btn = page.query_selector('[aria-label*="next" i], [title*="next" i]')
-            if next_btn and next_btn.is_visible():
-                next_btn.click()
-                page.wait_for_timeout(1000)
-                all_content += "\n" + page.inner_text("body")
-            else:
-                break
-        except Exception:
-            break
-
-    content = _strip_ui_chrome(all_content)
-    return _parse_report_text(content)
+    all_content, incomplete = _collect_pages(page, page.inner_text("body"))
+    parsed = _parse_report_text(_strip_ui_chrome(all_content))
+    if incomplete:
+        parsed["pfas6"], parsed["hold_reason"] = None, incomplete
+    return parsed
 
 
 def _parse_report_text(content: str) -> dict:
@@ -366,6 +522,7 @@ def _parse_report_text(content: str) -> dict:
         "sample_address": None,
         "compounds": {},
         "j_qualifier_present": False,
+        "hold_reason": None,
     }
 
     # Detect form type up-front. The MassDEP DW Program form has a different
@@ -376,41 +533,6 @@ def _parse_report_text(content: str) -> dict:
         re.search(r"Drinking Water Program|PWS INFORMATION", content, re.IGNORECASE)
     )
 
-    # Extract PFAS6 value
-    if is_dw_program:
-        # DW Program form: PFAS6 line is "...) =<MCL><VALUE>" — MCL and
-        # VALUE are concatenated without a separator (e.g. "=2043.0" means
-        # MCL 20 + value 43.0). Anchor on the literal MCL to skip past it
-        # and capture VALUE cleanly. The previous fallback regex
-        # `PFAS6[^=]+=\d+(ND|[\d.]+)` greedily consumed both numbers and
-        # captured only ".0" — see Bug #4 in BUILD_NOTES.
-        mcl_pattern = _mcl_regex_pattern()
-        pfas6_match = re.search(
-            rf"PFAS6[^=]+={mcl_pattern}(ND|\d+(?:\.\d+)?)",
-            content,
-            re.IGNORECASE | re.DOTALL,
-        )
-        if pfas6_match:
-            val = pfas6_match.group(1)
-            results["pfas6"] = 0.0 if val == "ND" else float(val)
-    else:
-        # Standard Barnstable lab format: "<VALUE> ng/L ... PFAS6"
-        pfas6_match = re.search(
-            r"([\d.]+|ND)\s+ng/L[^\n]*PFAS6", content, re.IGNORECASE
-        )
-        if pfas6_match:
-            val = pfas6_match.group(1)
-            results["pfas6"] = 0.0 if val == "ND" else float(val)
-        else:
-            # Older fallback for "PFAS6 ... = <MCL><VALUE>" forms that don't
-            # match is_dw_program detection but use the same "=" syntax.
-            pfas6_match = re.search(
-                r"PFAS6[^=]+=\d+(ND|[\d.]+)", content, re.IGNORECASE
-            )
-            if pfas6_match:
-                val = pfas6_match.group(1)
-                results["pfas6"] = 0.0 if val == "ND" else float(val)
-
     # Extract all 18 compounds
     for short_name, long_name, _in_pfas6 in PFAS_COMPOUNDS:
         value = _extract_compound_value(
@@ -418,31 +540,20 @@ def _parse_report_text(content: str) -> dict:
         )
         results["compounds"][short_name] = value
 
-    # Check for J-qualified values
-    if re.search(r"\d+\.?\d*\s+J\s+ng/L", content, re.IGNORECASE):
-        results["j_qualifier_present"] = True
+    layout = layout_compounds(content)
+    if layout is not None:
+        results["compounds"] = layout
 
-    # Recompute PFAS6 from regulated compounds when:
-    #   (a) the directly-extracted value is None (no PFAS6 line found), OR
-    #   (b) the value is 0 but individual compounds show detections — this
-    #       happens with labs that follow the regulatory exclusion convention
-    #       and report PFAS6 as ND when all detections are J-qualified below
-    #       the reporting limit. We still want subscribers to see those
-    #       trace detections, so we override with the calculated sum and
-    #       rely on `j_qualifier_present` being surfaced downstream
-    #       (popup/alert/notification) so the J-qualified nature is clear.
-    pfas6_compounds = [
-        results["compounds"].get(name)
-        for name, _, in_pfas6 in PFAS_COMPOUNDS
-        if in_pfas6
-    ]
-    nonzero_compounds = [v for v in pfas6_compounds if v is not None and v > 0]
-    needs_recompute = (
-        results["pfas6"] is None
-        or (results["pfas6"] == 0 and nonzero_compounds)
-    )
-    if needs_recompute and any(v is not None for v in pfas6_compounds):
-        results["pfas6"] = sum(v or 0.0 for v in pfas6_compounds)
+    # D-10: the total is the one the lab printed, never our own sum. Anything
+    # unclear comes back as None with a reason, and is held for hand entry.
+    total, hold_reason = certified_total(content)
+    if total is not None and contradicts_nd(total, results["compounds"]):
+        total, hold_reason = None, HOLD_ND_CONTRADICTED
+    results["pfas6"], results["hold_reason"] = total, hold_reason
+    # D-10: the J flag now means "ND total with trace PFAS6 amounts", the case the
+    # map's popup note describes (MassDEP forms print J in a column we don't read,
+    # so it is taken from the values themselves).
+    results["j_qualifier_present"] = trace_below_limit(total, results["compounds"])
 
     # Pass/fail
     content_lower = content.lower()
@@ -632,12 +743,16 @@ def reap_stale_runs(source: str = "laserfiche") -> int:
 def run_laserfiche_scraper(
     headless: bool = True,
     map_filter: Optional[str] = None,
+    catchup: bool = False,
 ) -> dict:
     """Run the full Laserfiche scraper.
 
     Args:
         headless: Run browser in headless mode.
         map_filter: If set, only scrape this map number (e.g. "21" for testing).
+        catchup: one-off catch-up run, started outside the schedule. The run
+            is recorded as catchup; results are not labelled by it (the
+            older-report label depends on sample age, see older_report_label).
 
     Returns:
         Summary dict with run stats.
@@ -645,6 +760,7 @@ def run_laserfiche_scraper(
     # Reclaim any abandoned 'running' rows from prior runs that died without
     # finalizing (deploy restart, container kill, hang) before starting a new run.
     reap_stale_runs("laserfiche")
+    reset_block_state()
 
     # Create scrape run record (short-lived session)
     with SessionLocal() as db:
@@ -652,6 +768,7 @@ def run_laserfiche_scraper(
             source="laserfiche",
             status="running",
             last_progress_at=datetime.utcnow(),
+            catchup=catchup,
         )
         db.add(run)
         db.commit()
@@ -676,6 +793,10 @@ def run_laserfiche_scraper(
         "parse_errors": 0,
         "skipped_seen": 0,
         "errors": [],
+        "failed_folders": [],
+        "short_folders": [],
+        "held_reports": 0,
+        "catchup": catchup,
     }
 
     final_status = "success"
@@ -684,16 +805,21 @@ def run_laserfiche_scraper(
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=headless)
-            page = browser.new_page()
+            page = browser.new_page(viewport={
+                "width": settings.laserfiche_viewport_width,
+                "height": settings.laserfiche_viewport_height,
+            })
             page.set_default_timeout(30000)
 
             # Navigate to root: Property Files
             logger.info("Navigating to root folder %s", settings.laserfiche_root_folder_id)
-            if not _navigate_and_wait(page, settings.laserfiche_root_folder_id):
+            if not _navigate_and_wait(
+                page, settings.laserfiche_root_folder_id, "root", stats["failed_folders"]
+            ):
                 raise RuntimeError("Failed to navigate to root folder")
 
             # Get map group folders (Maps 01-09, Maps 10-19, ..., Maps 90-99)
-            root_links = _extract_all_links_with_scroll(page, max_scrolls=20)
+            root_links = _list_folder(page, "root", stats)
             map_groups = [
                 l for l in root_links
                 if l["type"] == "folder" and re.match(r"Maps?\s+\d", l["name"], re.IGNORECASE)
@@ -702,11 +828,11 @@ def run_laserfiche_scraper(
 
             for group in map_groups:
                 logger.info("Entering map group: %s", group["name"])
-                if not _navigate_and_wait(page, group["id"]):
+                if not _navigate_and_wait(page, group["id"], group["name"], stats["failed_folders"]):
                     continue
 
                 # Get individual map folders within this group
-                group_links = _extract_all_links_with_scroll(page, max_scrolls=30)
+                group_links = _list_folder(page, group["name"], stats)
                 map_folders = [l for l in group_links if l["type"] == "folder"]
                 logger.info("  %s contains %d map folders", group["name"], len(map_folders))
 
@@ -722,11 +848,13 @@ def run_laserfiche_scraper(
                         continue
 
                     logger.info("  Scanning Map %s (%s)", map_number, map_folder["name"])
-                    if not _navigate_and_wait(page, map_folder["id"]):
+                    if not _navigate_and_wait(
+                        page, map_folder["id"], map_folder["name"], stats["failed_folders"]
+                    ):
                         continue
 
                     # Get all parcel folders within this map
-                    parcel_links = _extract_all_links_with_scroll(page)
+                    parcel_links = _list_folder(page, map_folder["name"], stats)
                     parcel_folders = [l for l in parcel_links if l["type"] == "folder"]
                     logger.info("    Map %s: %d parcel folders", map_number, len(parcel_folders))
 
@@ -746,6 +874,18 @@ def run_laserfiche_scraper(
         final_status = "error"
         error_message = str(e)[:2000]
 
+    if final_status == "success":
+        final_status, error_message = _final_status(stats, map_filter)
+        if final_status == "degraded":
+            logger.error("Run degraded: %s", error_message)
+
+    if stats["failed_folders"]:
+        logger.error(
+            "%d folder(s) could not be opened after retries: %s",
+            len(stats["failed_folders"]),
+            ", ".join(f"{f['name']} ({f['id']})" for f in stats["failed_folders"][:50]),
+        )
+
     # Finalize scrape run record (fresh session)
     with SessionLocal() as db:
         run = db.query(ScrapeRun).get(run_id)
@@ -758,8 +898,15 @@ def run_laserfiche_scraper(
             run.parse_errors = stats["parse_errors"]
             db.commit()
 
+    # D-10: tell the operator about held reports, however the run ended
+    try:
+        with SessionLocal() as db:
+            send_held_alert(db)
+    except Exception:
+        logger.exception("Held-report alert failed (reports are listed in /admin)")
+
     # Send notifications if the run succeeded and found new results
-    if final_status == "success" and stats["new_docs_parsed"] > 0:
+    if final_status in NOTIFIABLE_RUN_STATUSES and stats["new_docs_parsed"] > 0:
         try:
             from app.notifications.engine import run_notifications
             with SessionLocal() as db:
@@ -774,8 +921,11 @@ def run_laserfiche_scraper(
         "new_docs_found": stats["new_docs_found"],
         "new_docs_parsed": stats["new_docs_parsed"],
         "parse_errors": stats["parse_errors"],
+        "held_reports": stats["held_reports"],
         "skipped_seen": stats["skipped_seen"],
         "errors": stats["errors"],
+        "failed_folders": stats["failed_folders"],
+        "short_folders": stats["short_folders"],
     }
 
 
@@ -787,10 +937,10 @@ def _process_parcel(
     parcel_folder_id: str,
 ):
     """Process a single parcel folder: navigate to Well/Reports/year and find PFAS docs."""
-    if not _navigate_and_wait(page, parcel_folder_id):
+    if not _navigate_and_wait(page, parcel_folder_id, parcel_name, stats["failed_folders"]):
         return
 
-    prop_links = _extract_all_links_with_scroll(page, max_scrolls=10)
+    prop_links = _list_folder(page, parcel_name, stats)
     well_folders = [
         l for l in prop_links
         if l["type"] == "folder" and l["name"].lower() in ("well", "wells")
@@ -799,10 +949,12 @@ def _process_parcel(
     if not well_folders:
         return
 
-    if not _navigate_and_wait(page, well_folders[0]["id"]):
+    if not _navigate_and_wait(
+        page, well_folders[0]["id"], f"{parcel_name}/Well", stats["failed_folders"]
+    ):
         return
 
-    well_links = _extract_all_links_with_scroll(page, max_scrolls=10)
+    well_links = _list_folder(page, f"{parcel_name}/Well", stats)
     reports_folders = [
         l for l in well_links
         if l["type"] == "folder" and "report" in l["name"].lower()
@@ -811,17 +963,21 @@ def _process_parcel(
     if not reports_folders:
         return
 
-    if not _navigate_and_wait(page, reports_folders[0]["id"]):
+    if not _navigate_and_wait(
+        page, reports_folders[0]["id"], f"{parcel_name}/Reports", stats["failed_folders"]
+    ):
         return
 
-    reports_links = _extract_all_links_with_scroll(page, max_scrolls=10)
+    reports_links = _list_folder(page, f"{parcel_name}/Reports", stats)
     year_folders = [l for l in reports_links if l["type"] == "folder"]
 
     for year_folder in year_folders:
-        if not _navigate_and_wait(page, year_folder["id"]):
+        if not _navigate_and_wait(
+            page, year_folder["id"], f"{parcel_name}/{year_folder['name']}", stats["failed_folders"]
+        ):
             continue
 
-        year_links = _extract_all_links_with_scroll(page, max_scrolls=10)
+        year_links = _list_folder(page, f"{parcel_name}/{year_folder['name']}", stats)
         pfas_docs = [
             l for l in year_links
             if l["type"] == "document"
@@ -876,6 +1032,11 @@ def _process_document(
         if parsed is None:
             raise ValueError("Could not open plain-text mode")
 
+        # D-10: no certified total, no published result
+        if parsed["pfas6"] is None:
+            _hold(stats, doc_id, parsed["hold_reason"], actual_map_number, parcel_number, date_str, parsed)
+            return
+
         # Determine sample date
         sample_date = None
         if date_str:
@@ -894,8 +1055,7 @@ def _process_document(
                 return None  # ND = null in DB
             return Decimal(str(val))
 
-        pfas6_raw = parsed.get("pfas6")
-        pfas6_sum = Decimal(str(pfas6_raw)) if pfas6_raw is not None else Decimal("0")
+        pfas6_sum = Decimal(str(parsed["pfas6"]))
 
         result_status = classify_result_status(float(pfas6_sum))
 
@@ -937,13 +1097,35 @@ def _process_document(
             float(pfas6_sum), result_status, neighborhood,
         )
 
-    except Exception as e:
-        logger.error("      Parse error for doc %s: %s", doc_id, e, exc_info=True)
+    except ReportBlocked:
+        # Not the report's fault: forget it so the next run reads it again.
+        logger.error("      Bot check on doc %s; will retry next run", doc_id)
         with SessionLocal() as db:
-            seen = db.query(SeenDocument).filter_by(doc_key=doc_id).first()
-            if seen:
-                seen.parse_status = "error"
-                seen.error_message = str(e)[:2000]
+            db.query(SeenDocument).filter_by(doc_key=doc_id).delete()
             db.commit()
         stats["parse_errors"] += 1
+        stats["errors"].append({"doc_id": doc_id, "error": "bot check"})
+        # Coverage is incomplete: the run ends "degraded" and alerts (D-2)
+        stats["failed_folders"].append({"name": f"report {doc_id} (bot check)", "id": doc_id})
+
+    except Exception as e:
+        logger.error("      Parse error for doc %s: %s", doc_id, e, exc_info=True)
+        stats["parse_errors"] += 1
         stats["errors"].append({"doc_id": doc_id, "error": str(e)})
+        _hold(stats, doc_id, f"report could not be read ({type(e).__name__})",
+              actual_map_number, parcel_number, date_str, {})
+
+
+def _hold(stats, doc_id, reason, map_number, parcel_number, date_str, parsed):
+    """Record a report for hand entry in /admin instead of publishing it."""
+    sample_date = _parse_date(date_str or parsed.get("sample_date") or "")
+    with SessionLocal() as db:
+        hold_report(
+            db, doc_id, reason,
+            map_number=map_number,
+            parcel_number=parcel_number,
+            sample_date=sample_date.date().isoformat() if sample_date else None,
+            street_name=_extract_street_name(parsed.get("sample_address")),
+        )
+    stats["held_reports"] = stats.get("held_reports", 0) + 1
+    logger.warning("      HELD for hand entry: doc %s (%s)", doc_id, reason)

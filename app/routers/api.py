@@ -8,11 +8,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import RETEST_WINDOW_DAYS
+from app.config import OLDER_REPORT_LABEL, OLDER_REPORT_MIN_AGE_DAYS, RETEST_WINDOW_DAYS, TRACE_NOTE
 from app.database import get_db, SessionLocal
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.site_config import SiteConfig
 from app.geo.parcel_lookup import lookup_parcel, parcel_street_name
+from app.geo.street_names import normalize_street_name
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -84,6 +85,21 @@ def strip_unit_designator(street_name):
         "", street_name, flags=re.I,
     ).strip()
     return cleaned or street_name
+
+def older_report_label(result) -> Optional[str]:
+    """D-3b: the "older report, newly added" label for a Laserfiche result, or None.
+
+    Labelled when the sample date is more than OLDER_REPORT_MIN_AGE_DAYS before
+    the result was discovered, whichever run found it. Used by the digest email
+    and SMS only; the map never shows it. Callers pass Laserfiche results only.
+    """
+    sampled, found = getattr(result, "sample_date", None), getattr(result, "discovered_at", None)
+    if sampled is None or found is None:
+        return None
+    if (found.date() - sampled).days <= OLDER_REPORT_MIN_AGE_DAYS:
+        return None
+    return OLDER_REPORT_LABEL.format(date=sampled.strftime("%b %d, %Y"))
+
 
 def _clean_sd_street_name(sample_location: str) -> str:
     """Strip house number and medium suffix from a Source Discovery sample_location.
@@ -250,9 +266,9 @@ def get_results(
         # of the folder identifies the property even when the PDF doesn't —
         # look the street name up from the same parcel index that produced
         # the coordinates.
-        street_name = strip_unit_designator(
+        street_name = normalize_street_name(strip_unit_designator(
             r.street_name or parcel_street_name(resolved_map, resolved_parcel)
-            )
+            ))
         results.append({
             "id": str(r.id),
             "source": "laserfiche",
@@ -267,6 +283,8 @@ def get_results(
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,
             "source_doc_url": doc_url,
             "j_qualifier_present": bool(r.j_qualifier_present),
+            # D-10: popup note on a Non-detect with trace PFAS6 amounts
+            "trace_note": TRACE_NOTE if r.j_qualifier_present and r.result_status == "NON-DETECT" else None,
             "is_retest": False,
             "retest_group_id": None,
         })
@@ -295,12 +313,13 @@ def get_results(
             "lat": float(r.latitude),
             "lng": float(r.longitude),
             "neighborhood": r.neighborhood,
-            "street_name": _clean_sd_street_name(r.sample_location),
+            "street_name": normalize_street_name(_clean_sd_street_name(r.sample_location)),
             "pfas6_sum": float(r.pfas6_sum) if r.pfas6_sum is not None else None,
             "result_status": r.result_status,
             "sample_date": r.sample_date.isoformat() if r.sample_date else None,
             "source_doc_url": base_url,
             "j_qualifier_present": False,  # MassDEP records don't carry this flag
+            "trace_note": None,
             "is_retest": False,
             "retest_group_id": None,
         })
