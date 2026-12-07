@@ -67,3 +67,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Resume: see "Resume here" under D-10 in FINISH_PLAN.md
 - 2026-12-02 — D-13: paused — search discovery, per-report time limit and held-alert log lines on staging; staging backlog run and reconciliation passed, close-out and PRD update next
   Resume: see "Resume here" under D-13 in FINISH_PLAN.md
+- 2026-12-07 — D-3: paused — first promotion done (D-10 corrections applied and checked on production); production catch-up run started from a one-time cron schedule and is running
+  Resume: see "Resume here" under D-3 in FINISH_PLAN.md
