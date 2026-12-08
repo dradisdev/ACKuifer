@@ -11,7 +11,8 @@ Madaket subscriber (subscribed before they were discovered) about all 34. Proves
   4. a second plan finds nothing (dry run 0)
   5. the real digest engine sends nothing for them, but still sends a new result
   6. a row that changed since the plan stops the whole apply; nothing is written
-  7. restore: dry run writes nothing; apply puts every old value back; a row
+  7. restore: dry run only reads (no lock, no UPDATE: Postgres refuses both in
+     the read-only dry-run session); apply puts every old value back; a row
      changed since the snapshot stops the whole restore
 Run: python3 tests/test_d15_reresolve_offline.py
 """
@@ -154,7 +155,14 @@ check("and nothing was written, not even the unchanged row",
       and db2.query(PfasResult).filter_by(laserfiche_doc_id=1).one().notified_at is None)
 
 # 7. Restore (on the first database)
+from sqlalchemy import event  # noqa: E402
+STATEMENTS = []
+listener = lambda conn, cur, stmt, *a: STATEMENTS.append(stmt)  # noqa: E731
+event.listen(db_engine, "before_cursor_execute", listener)
 dry = rr.restore_reresolve(db, snap)
+event.remove(db_engine, "before_cursor_execute", listener)
+check("restore dry run only reads (no UPDATE), as a read-only session needs",
+      STATEMENTS and not any(st.lstrip().upper().startswith("UPDATE") for st in STATEMENTS), STATEMENTS)
 check("restore dry run lists both rows and writes nothing",
       dry == [260036, 260046]
       and db.query(PfasResult).filter_by(laserfiche_doc_id=260046).one().neighborhood == "Madaket")
