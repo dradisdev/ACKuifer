@@ -84,12 +84,11 @@ def plan_reresolve(db, resolve: Callable = resolve_location) -> tuple[list, list
     return changes, left_alone
 
 
-def _locked(db, doc: int) -> PfasResult:
-    row = (db.query(PfasResult)
-           .options(_COLUMNS)
-           .filter(PfasResult.laserfiche_doc_id == doc)
-           .with_for_update()
-           .one_or_none())
+def _locked(db, doc: int, lock: bool = True) -> PfasResult:
+    """The row for doc, locked for the write. A dry run passes lock=False: Postgres
+    refuses SELECT ... FOR UPDATE in the read-only session a dry run uses."""
+    query = db.query(PfasResult).options(_COLUMNS).filter(PfasResult.laserfiche_doc_id == doc)
+    row = (query.with_for_update() if lock else query).one_or_none()
     if row is None:
         raise ReresolveConflict(f"doc {doc}: row not found")
     return row
@@ -126,19 +125,21 @@ def restore_reresolve(db, snapshot: list, apply: bool = False) -> list:
     """Put back the old neighborhood and notified_at for every row in a snapshot.
 
     A row is restored only if it still holds exactly what the snapshot wrote;
-    otherwise nothing is written (ReresolveConflict). Without apply, checks
-    every row and rolls back. Returns the docs that are (or would be) restored.
+    otherwise nothing is written (ReresolveConflict). Without apply, only checks
+    each row (no lock, no change): it runs in a read-only session. Returns the
+    docs that are (or would be) restored.
     """
     done = []
     try:
         for s in snapshot:
-            row = _locked(db, s["doc"])
+            row = _locked(db, s["doc"], lock=apply)
             if row.neighborhood != s["new_neighborhood"] or _iso(row.notified_at) != s["new_notified_at"]:
                 raise ReresolveConflict(
                     f"doc {s['doc']}: now {row.neighborhood!r} / notified {_iso(row.notified_at)}, "
                     f"snapshot wrote {s['new_neighborhood']!r} / {s['new_notified_at']}")
-            row.neighborhood = s["old_neighborhood"]
-            row.notified_at = datetime.fromisoformat(s["old_notified_at"]) if s["old_notified_at"] else None
+            if apply:
+                row.neighborhood = s["old_neighborhood"]
+                row.notified_at = datetime.fromisoformat(s["old_notified_at"]) if s["old_notified_at"] else None
             done.append(s["doc"])
         if apply:
             db.commit()
