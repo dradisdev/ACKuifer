@@ -254,7 +254,7 @@ for raw, want in (("N Swift Rock Rd", "North Swift Rock Road"), ("N. Pasture Lan
                   ("Goldstar Drive", "Gold Star Drive"),
                   ("Pondview Drive", "Pond View Drive"), ("Quaise Pasture Road", "Quaise Pastures Road"),
                   ("Swayze Drive", "Swayzes Drive"), ("B Correia Lane", "Correia Lane"),
-                  ("Barret Farm Road", "Barrett Farm Road"), ("Berkley Street", "Berkeley Street"),
+                  ("Barret Farm Road", "Barrett Farm Road"),
                   ("Flintrock Road", "Flintlock Road"), ("Golf View Drive", "Golfview Drive"),
                   ("Eel Pond Road", "Eel Point Road")):
     eq(f"8 {raw!r}", norm(raw), want)
@@ -263,16 +263,18 @@ check("8 every D-14 correction lands on a Town street",
           "N Swift Rock Road", "N. Pasture Lane", "S. Valley Road", "W Miacomet Road", "Scott's Way",
           "Rainbow's End", "R. South Shore Road", "Fairfield Steet", "Old Habor Road", "Poplis Road",
           "Orkorwaw Avenue", "Claredon Street", "Goldstar Drive", "Pondview Drive",
-          "Quaise Pasture Road", "Swayze Drive", "B Correia Lane", "Barret Farm Road", "Berkley Street",
+          "Quaise Pasture Road", "Swayze Drive", "B Correia Lane", "Barret Farm Road",
           "Flintrock Road", "Golf View Drive", "Eel Pond Road")))
 # 2026-12-08: D-14's Masaquet and Brier Patch corrections led away from the Town
-# assessor's spelling (MassGIS MASAQUET AV, BRIER PATCH RD) to OpenStreetMap's.
+# assessor's spelling (MassGIS MASAQUET AV, BRIER PATCH RD) to OpenStreetMap's,
+# and so did Berkley -> Berkeley (BERKLEY ST).
 for raw, want in (("Masaquet Avenue", "Masaquet Avenue"), ("Masaquet Ave", "Masaquet Avenue"),
                   ("MASAQUET AVE", "Masaquet Avenue"), ("Brier Patch Road", "Brier Patch Road"),
-                  ("Brier Patch Rd", "Brier Patch Road")):
+                  ("Brier Patch Rd", "Brier Patch Road"), ("Berkley St", "Berkley Street"),
+                  ("Berkley Street", "Berkley Street")):
     eq(f"8 assessor spelling kept: {raw!r}", norm(raw), want)
-check("8 no correction leads to Massaquet or Briar", not any(
-    v in ("Massaquet Avenue", "Briar Patch Road") for v in d8.values()))
+check("8 no correction leads to Massaquet, Briar or Berkeley", not any(
+    v in ("Massaquet Avenue", "Briar Patch Road", "Berkeley Street") for v in d8.values()))
 eq("8 West Miacomet Avenue kept (operator verified, never-merge)", norm("West Miacomet Avenue"), "West Miacomet Avenue")
 # Polchick: settled by neighborhood; any other neighborhood is left for the operator
 eq("8 Polchick in Surfside", norm("Polchick Avenue", "Surfside"), "Pochick Avenue")

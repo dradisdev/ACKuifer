@@ -499,7 +499,8 @@ STREET_NAME_DISPLAY_CORRECTIONS: dict = {
     # Operator's calls
     "B Correia Lane": "Correia Lane",
     "Barret Farm Road": "Barrett Farm Road",
-    "Berkley Street": "Berkeley Street",
+    # No Berkley correction: the Town assessor spells it BERKLEY ST; "Berkeley" is
+    # OpenStreetMap's spelling (removed 2026-12-08, operator).
     "Flintrock Road": "Flintlock Road",
     "Golf View Drive": "Golfview Drive",
     "Eel Pond Road": "Eel Point Road",
