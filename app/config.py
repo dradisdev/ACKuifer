@@ -468,9 +468,9 @@ STREET_NAME_DISPLAY_CORRECTIONS: dict = {
     # Wrong suffix (the other street does not exist)
     "Long Pond Road": "Long Pond Drive",
     "Shawkemo Hills Road": "Shawkemo Hills Lane",
-    # Typo. D-14 (operator 2026-12-03): the Town spells it Briar Patch Road, so the
-    # D-8 direction is reversed.
-    "Brier Patch Road": "Briar Patch Road",
+    # Typo. The Town assessor (MassGIS) spells it BRIER PATCH RD, as D-8 had it.
+    # D-14 had reversed this to OpenStreetMap's "Briar" (undone 2026-12-08, operator).
+    "Briar Patch Road": "Brier Patch Road",
     # Free text after the street
     "Camp Richard - well 1": "Camp Richard",
     "Rugged Road - Main House -": "Rugged Road",
@@ -491,7 +491,8 @@ STREET_NAME_DISPLAY_CORRECTIONS: dict = {
     "Orkorwaw Avenue": "Okorwaw Avenue",
     "Claredon Street": "Clarendon Street",
     "Goldstar Drive": "Gold Star Drive",
-    "Masaquet Avenue": "Massaquet Avenue",
+    # No Masaquet correction: the Town assessor spells it MASAQUET AV; "Massaquet"
+    # is OpenStreetMap's spelling (removed 2026-12-08, operator).
     "Pondview Drive": "Pond View Drive",
     "Quaise Pasture Road": "Quaise Pastures Road",
     "Swayze Drive": "Swayzes Drive",
