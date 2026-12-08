@@ -34,8 +34,15 @@ def generate_unsubscribe_token(user_id: str) -> str:
     return _serializer.dumps(user_id, salt=_UNSUBSCRIBE_SALT)
 
 
-def generate_manage_token(user_id: str) -> str:
-    """Generate a signed manage-subscriptions token (expires in 7 days)."""
+def generate_manage_token(user_id: str, add=None) -> str:
+    """Generate a signed manage-subscriptions token (expires in 7 days).
+
+    D-16: `add` is the neighborhoods a confirmed subscriber asked for on the sign-up
+    form; the manage page shows them checked but saves nothing until Save. Without
+    it the token is the plain user id, as every link sent before D-16.
+    """
+    if add:
+        return _serializer.dumps({"u": user_id, "add": list(add)}, salt=_MANAGE_SALT)
     return _serializer.dumps(user_id, salt=_MANAGE_SALT)
 
 
@@ -63,16 +70,27 @@ def verify_unsubscribe_token(token: str):
         return None
 
 
-def verify_manage_token(token: str):
-    """Verify a manage-subscriptions token. Returns user_id or None.
+def verify_manage_request(token: str):
+    """Verify a manage-subscriptions token. Returns (user_id, neighborhoods to add),
+    or (None, []) if it is invalid or expired.
 
-    Manage tokens expire after 7 days.
+    Manage tokens expire after 7 days. Reads both the plain user id (links sent
+    before D-16, and every link without a request) and the D-16 form with `add`.
     """
     try:
-        return _serializer.loads(token, salt=_MANAGE_SALT, max_age=MANAGE_TOKEN_MAX_AGE)
+        data = _serializer.loads(token, salt=_MANAGE_SALT, max_age=MANAGE_TOKEN_MAX_AGE)
     except SignatureExpired:
         logger.warning("Expired manage token")
-        return None
+        return None, []
     except BadSignature:
         logger.warning("Invalid manage token")
-        return None
+        return None, []
+    if isinstance(data, dict):
+        add = data.get("add")
+        return data.get("u"), [h for h in add if isinstance(h, str)] if isinstance(add, list) else []
+    return data, []
+
+
+def verify_manage_token(token: str):
+    """Verify a manage-subscriptions token. Returns user_id or None (expires after 7 days)."""
+    return verify_manage_request(token)[0]

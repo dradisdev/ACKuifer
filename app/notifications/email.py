@@ -636,11 +636,13 @@ def send_confirmation_email(user: User, db: Session) -> bool:
         return False
 
 
-def send_manage_link_email(user: User, db: Session) -> bool:
+def send_manage_link_email(user: User, db: Session, requested=None) -> bool:
     """D-16: an already-confirmed address was entered on the sign-up form again.
 
     Nothing about the subscription changes (anyone can type any address); the
-    subscriber gets a fresh manage link instead. Returns True if sent.
+    subscriber gets a fresh manage link instead. If the form asked for neighborhoods
+    the address doesn't have, the link carries them: the manage page shows them
+    checked, and nothing is saved until Save. Returns True if sent.
     """
     if not settings.resend_api_key:
         logger.warning("RESEND_API_KEY not configured — skipping manage-link email")
@@ -650,10 +652,27 @@ def send_manage_link_email(user: User, db: Session) -> bool:
 
     from app.notifications.tokens import generate_manage_token, generate_unsubscribe_token
 
-    manage_url = f"{settings.base_url}/manage?token={generate_manage_token(str(user.id))}"
-    unsubscribe_url = f"{settings.base_url}/unsubscribe?token={generate_unsubscribe_token(str(user.id))}"
+    from app.notifications.names import join_names
+
     hood_names = [s.neighborhood for s in user.subscriptions]
     hood_list = ", ".join(hood_names) if hood_names else "your neighborhoods"
+    new = [h for h in dict.fromkeys(requested or []) if h not in hood_names]
+    manage_url = f"{settings.base_url}/manage?token={generate_manage_token(str(user.id), add=new)}"
+    unsubscribe_url = f"{settings.base_url}/unsubscribe?token={generate_unsubscribe_token(str(user.id))}"
+    if new:
+        new_list = html_escape(join_names(new))
+        current_list = html_escape(join_names(hood_names) or "no neighborhoods")
+        intro = f"""Someone, most likely you, asked to add <strong>{new_list}</strong> to the ACKuifer alerts for this address. You're currently receiving alerts for <strong>{current_list}</strong>."""
+        action = f"""To add {new_list}, tap the button below. {current_list} and {new_list} will both be checked. Review them and tap Save."""
+        button = "Review my alerts"
+        subject = f"Add {join_names(new)} to your ACKuifer alerts"
+        heading = f"Add {new_list} to your alerts"
+    else:
+        intro = f"""Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving PFAS alerts for <strong>{html_escape(hood_list)}</strong>, and they'll continue as before."""
+        action = "To change your neighborhoods or stop alerts, use the button below. The link works for 7 days."
+        button = "Manage my alerts"
+        subject = "Manage your ACKuifer alerts"
+        heading = "You're already subscribed"
 
     html = f"""<!DOCTYPE html>
 <html>
@@ -668,17 +687,17 @@ def send_manage_link_email(user: User, db: Session) -> bool:
   </div>
 
   <div style="background:#FFFFFF;padding:20px 20px 24px 20px;border-radius:0 0 8px 8px;border:1px solid #E2E8F0;border-top:none;">
-    <h2 style="color:#1A3A5C;font-size:18px;margin:0 0 12px 0;">You're already subscribed</h2>
+    <h2 style="color:#1A3A5C;font-size:18px;margin:0 0 12px 0;">{heading}</h2>
     <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 8px 0;">
-      Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving PFAS alerts for <strong>{html_escape(hood_list)}</strong>, and they'll continue as before.
+      {intro}
     </p>
     <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 16px 0;">
-      To change your neighborhoods or stop alerts, use the button below. The link works for 7 days.
+      {action}
     </p>
 
     <div style="text-align:center;margin:24px 0;">
       <a href="{manage_url}" style="display:inline-block;background:#2B6CB0;color:#FFFFFF;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">
-        Manage my alerts
+        {button}
       </a>
     </div>
 
@@ -698,7 +717,7 @@ def send_manage_link_email(user: User, db: Session) -> bool:
         resend.Emails.send({
             "from": settings.email_from,
             "to": [user.email],
-            "subject": "Manage your ACKuifer alerts",
+            "subject": subject,
             "html": html,
         })
         logger.info("Manage-link email sent (sign-up form, already confirmed)")

@@ -61,6 +61,11 @@
       font-size: 0.9rem; color: #4a5568; margin-bottom: 1.5rem;
     }
     .user-info strong { color: #1a3a5c; }
+    .new-note {
+      background: #EBF8FF; border-left: 3px solid #2B6CB0; border-radius: 4px;
+      padding: 0.6rem 0.8rem; font-size: 0.9rem; color: #1a3a5c; margin: 0 0 0.8rem 0;
+    }
+    .new-tag { color: #2B6CB0; font-size: 0.85rem; font-weight: 600; }
     footer {
       text-align: center; margin-top: 2rem; padding-top: 1rem;
       border-top: 1px solid #e2e8f0; color: #718096; font-size: 0.8rem;
@@ -106,15 +111,18 @@
       {# A checkbox list, not a multi-select: most visitors are on phones (same as sign-up). #}
       <fieldset class="form-group hood-group">
         <legend>Neighborhoods</legend>
+        {% if new_neighborhoods %}
+        <p class="new-note">{{ new_names }} {{ "are" if new_neighborhoods|length > 1 else "is" }} ready to add. Review your neighborhoods and tap Save.</p>
+        {% endif %}
         <div class="hood-list">
           {% for hood in all_neighborhoods %}
-          <label class="hood-option"><input type="checkbox" name="neighborhoods" value="{{ hood }}" {% if hood in current_neighborhoods %}checked{% endif %}> {{ hood }}</label>
+          <label class="hood-option"><input type="checkbox" name="neighborhoods" value="{{ hood }}" {% if hood in current_neighborhoods or hood in (new_neighborhoods or []) %}checked{% endif %}> {{ hood }}{% if hood in (new_neighborhoods or []) %} <span class="new-tag">(new, tap Save to add)</span>{% endif %}</label>
           {% endfor %}
         </div>
         <p class="help" id="hood-help">Choose one or more.</p>
       </fieldset>
 
-      <button type="submit" class="btn-primary">Save changes</button>
+      <button type="submit" class="btn-primary">Save</button>
     </form>
     <script>
       (function() {
