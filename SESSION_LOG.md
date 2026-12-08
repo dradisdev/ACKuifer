@@ -73,3 +73,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on production (read-only checks of the run, held-report alert, reconciliation, street names and dates); two older stuck reports join the hand-entry queue
 - 2026-12-08 — D-10: lab-certified totals confirmed on production for every report the catch-up added, and the held-report alert worked end to end
   Verified on production; runbooks for the second promotion and launch updated for how the crawler's cron service starts runs
+- 2026-12-08: D-3. Published an older hand-entered well report as the lab reported it: PFAS6 1.9 ng/L, Detect, below the state limit. The field blank read nearly the same (PFOS 1.8, PFOA 0.78 J, PFHxS 1.4 J), and the lab noted "Sample ID's on Eurofins labels are smudged and unreadable."
+  Decision: publish the lab's certified data as reported, without adjusting or withholding it. No trace note, since that note applies only to Non-detect totals.
