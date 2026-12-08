@@ -69,3 +69,7 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Resume: see "Resume here" under D-13 in FINISH_PLAN.md
 - 2026-12-07 — D-3: paused — first promotion done (D-10 corrections applied and checked on production); production catch-up run started from a one-time cron schedule and is running
   Resume: see "Resume here" under D-3 in FINISH_PLAN.md
+- 2026-12-08 — D-3: the production catch-up finished cleanly and every report in the folders the crawler walks is now in the database; the crawler is back on its normal schedule and the three reports it couldn't read were entered by hand
+  Verified on production (read-only checks of the run, held-report alert, reconciliation, street names and dates); two older stuck reports join the hand-entry queue
+- 2026-12-08 — D-10: lab-certified totals confirmed on production for every report the catch-up added, and the held-report alert worked end to end
+  Verified on production; runbooks for the second promotion and launch updated for how the crawler's cron service starts runs
