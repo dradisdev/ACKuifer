@@ -65,8 +65,8 @@ check("submitting with none checked is stopped on the page",
 # 2b. Manage page: the same checkbox list
 manage = (ROOT / "app/templates/manage.html").read_text()
 check("manage: no multi-select and no Ctrl/Cmd hint", "<select" not in manage and "Ctrl/Cmd" not in manage)
-check("manage: checkboxes, current neighborhoods checked",
-      '<input type="checkbox" name="neighborhoods" value="{{ hood }}" {% if hood in current_neighborhoods %}checked{% endif %}>' in manage
+check("manage: checkboxes, current (and D-16 requested) neighborhoods checked",
+      '<input type="checkbox" name="neighborhoods" value="{{ hood }}" {% if hood in current_neighborhoods or hood in (new_neighborhoods or []) %}checked{% endif %}>' in manage
       and '<fieldset class="form-group hood-group">' in manage)
 check("manage: submitting with none checked is stopped on the page",
       "Please choose at least one neighborhood." in manage and "e.preventDefault();" in manage)
@@ -81,7 +81,7 @@ signup_src = signup_src[signup_src.index("def manage_save("):]
 check("manage: an empty save changes nothing (checked before subscriptions are removed)",
       'neighborhoods: list = Form([], alias="neighborhoods"),\n    db: Session = Depends(get_db),\n):\n    user_id = verify_manage_token(token)' in signup_src
       and signup_src.index("    if not neighborhoods:\n        return templates.TemplateResponse(\"manage.html\"")
-      < signup_src.index("    # Remove old subscriptions"))
+      < signup_src.index("    # Keep the rows of neighborhoods that stay checked"))
 
 # 3. The server's own check (if the page script is skipped)
 app.dependency_overrides[get_db] = lambda: iter([None])

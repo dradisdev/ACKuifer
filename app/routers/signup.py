@@ -34,11 +34,13 @@ from app.database import get_db
 from app.feedback import RateLimiter
 from app.geo.neighborhood import get_all_neighborhoods
 from app.models.users import Subscription, User
+from app.notifications.names import join_names
 from app.notifications.tokens import (
     generate_confirm_token,
     generate_manage_token,
     generate_unsubscribe_token,
     verify_confirm_token,
+    verify_manage_request,
     verify_manage_token,
     verify_unsubscribe_token,
 )
@@ -185,8 +187,9 @@ def signup_submit(
                 _send_confirmation(existing, db)
         elif _may_email(email):
             # Already confirmed: change nothing (anyone can type any address);
-            # email a fresh manage link instead.
-            _send_manage_link(existing, db)
+            # email a fresh manage link instead, carrying any neighborhoods asked for.
+            valid = set(all_neighborhoods)
+            _send_manage_link(existing, db, [h for h in neighborhoods if h in valid])
         return templates.TemplateResponse("signup_success.html", {
             "request": request,
             "email": email,
@@ -224,11 +227,11 @@ def _send_confirmation(user: User, db: Session):
         logger.exception("Failed to send confirmation email to %s", user.email)
 
 
-def _send_manage_link(user: User, db: Session):
+def _send_manage_link(user: User, db: Session, requested=None):
     """D-16: manage-link email for an already-confirmed address (imported lazily)."""
     try:
         from app.notifications.email import send_manage_link_email
-        send_manage_link_email(user, db)
+        send_manage_link_email(user, db, requested)
     except Exception:
         logger.exception("Failed to send manage-link email")
 
@@ -313,7 +316,7 @@ def unsubscribe_query(request: Request, token: str = Query(""), db: Session = De
 # --- GET /manage/{token} ---
 @router.get("/manage/{token}", response_class=HTMLResponse)
 def manage_subscriptions(request: Request, token: str, db: Session = Depends(get_db)):
-    user_id = verify_manage_token(token)
+    user_id, requested = verify_manage_request(token)
     if not user_id:
         return templates.TemplateResponse("manage.html", {
             "request": request,
@@ -341,13 +344,19 @@ def manage_subscriptions(request: Request, token: str, db: Session = Depends(get
     db.commit()
 
     current = [s.neighborhood for s in user.subscriptions]
+    all_neighborhoods = get_all_neighborhoods()
+    # D-16: neighborhoods asked for on the sign-up form, shown checked and marked;
+    # nothing is saved until Save. Unknown names are dropped.
+    new = [h for h in dict.fromkeys(requested) if h in all_neighborhoods and h not in current]
 
     return templates.TemplateResponse("manage.html", {
         "request": request,
         "expired": False,
         "user": user,
         "current_neighborhoods": current,
-        "all_neighborhoods": get_all_neighborhoods(),
+        "new_neighborhoods": new,
+        "new_names": join_names(new),
+        "all_neighborhoods": all_neighborhoods,
         "token": token,
         "success": None,
     })
@@ -406,18 +415,25 @@ def manage_save(
             "error": "Please choose at least one neighborhood. To stop all alerts, use the unsubscribe link in any alert email.",
         })
 
-    # Remove old subscriptions
-    for sub in user.subscriptions:
-        db.delete(sub)
+    # Keep the rows of neighborhoods that stay checked, so their start date (D-7:
+    # results count as new from it) doesn't reset; only add or remove the rest.
+    chosen = list(dict.fromkeys(neighborhoods))
+    kept = {}
+    for sub in list(user.subscriptions):
+        if sub.neighborhood in chosen and sub.neighborhood not in kept:
+            kept[sub.neighborhood] = sub
+        else:
+            db.delete(sub)
     db.flush()
-
-    # Add new subscriptions
-    for i, hood in enumerate(neighborhoods):
-        db.add(Subscription(
-            user_id=user.id,
-            neighborhood=hood,
-            is_primary=(i == 0),
-        ))
+    for i, hood in enumerate(chosen):
+        if hood in kept:
+            kept[hood].is_primary = (i == 0)
+        else:
+            db.add(Subscription(
+                user_id=user.id,
+                neighborhood=hood,
+                is_primary=(i == 0),
+            ))
 
     user.last_active_at = datetime.now(timezone.utc)
     db.commit()

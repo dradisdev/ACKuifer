@@ -7,7 +7,10 @@ an old SECRET_KEY). Proves:
   2. an unconfirmed address that signs up again takes its new neighborhoods and,
      an hour later, gets a fresh confirmation; within the hour, no second email
   3. an unsubscribed address is reactivated and confirmed again (as before)
-  4. a confirmed address gets a manage link; its subscription is untouched
+  4. a confirmed address gets a manage link; its subscription is untouched. If it
+     asked for a new neighborhood, the email says so and the link opens the manage
+     page with it checked and marked; nothing is saved until Save, and the added
+     neighborhood only gets results found after the save (D-7). Old links still work.
   5. every case shows the same page, which never says "already subscribed"
   6. the limit is per address, plus a site-wide cap; the limiter never holds an address
   7. D-7 (a): alerts count from the later of subscribing and confirming
@@ -15,7 +18,9 @@ Run: python3 tests/test_d16_signup_retry_offline.py
 """
 import logging
 import os
+import re
 import sys
+import uuid
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -145,20 +150,105 @@ r, sent = submit("ok@example.org", "Town")
 pages["confirmed"] = r.text.replace("ok@example.org", "ADDR")
 after = user("ok@example.org")
 check("a confirmed address gets a manage link, not a confirmation",
-      [m["subject"] for m in sent] == ["Manage your ACKuifer alerts"]
+      [m["subject"] for m in sent] == ["Add Town to your ACKuifer alerts"]
       and "/manage?token=" in sent[0]["html"] and "/confirm/" not in sent[0]["html"], sent)
-check("the email names its current neighborhoods and says they continue",
-      sent and "Surfside" in sent[0]["html"] and "they'll continue as before" in sent[0]["html"])
+html = sent[0]["html"] if sent else ""
+check("asking for a new neighborhood: the email says so (approved wording)",
+      "Someone, most likely you, asked to add <strong>Town</strong> to the ACKuifer alerts for this address. "
+      "You're currently receiving alerts for <strong>Surfside</strong>." in html
+      and "To add Town, tap the button below. Surfside and Town will both be checked. Review them and tap Save." in html
+      and "Review my alerts" in html and "continue as before" not in html)
+check("the 'add' email: heading 'Add Town to your alerts'",
+      ">Add Town to your alerts</h2>" in html and "You're already subscribed" not in html)
 check("its subscription, mobile and confirmation are untouched",
       after[1] == before[1] == ["Surfside"] and after[2] == before[2]
       and after[0].mobile == "+15085550100" and after[0].confirmed_at == before[0].confirmed_at)
-manage_token = signup.generate_manage_token(str(after[0].id))
-check("the manage link carries a valid manage token for this user", sent and manage_token in sent[0]["html"]
-      and signup.verify_manage_token(manage_token) == str(after[0].id))
+link = re.search(r"/manage\?token=([^\"&]+)", html)
+add_token = link.group(1) if link else ""
+check("its manage link is for this user and carries Town",
+      signup.verify_manage_request(add_token) == (str(after[0].id), ["Town"]))
 NOW[0] += 60
 r, sent = submit("ok@example.org", "Town")
 pages["confirmed, within the hour"] = r.text.replace("ok@example.org", "ADDR")
 check("a confirmed address within the hour: no second email", sent == [])
+
+# 4a. A confirmed address asking only for what it has: the earlier approved wording
+NOW[0] += HOUR
+r, sent = submit("ok@example.org", "Surfside")
+pages["confirmed, nothing new"] = r.text.replace("ok@example.org", "ADDR")
+html = sent[0]["html"] if sent else ""
+check("nothing new asked for: the approved 'continue as before' wording",
+      "Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving "
+      "PFAS alerts for <strong>Surfside</strong>, and they'll continue as before." in html
+      and "Manage my alerts" in html and "asked to add" not in html)
+check("and keeps its subject and heading",
+      [m["subject"] for m in sent] == ["Manage your ACKuifer alerts"] and ">You're already subscribed</h2>" in html)
+link = re.search(r"/manage\?token=([^\"&]+)", html)
+check("and its link carries no request", link and signup.verify_manage_request(link.group(1)) == (str(after[0].id), []))
+
+# 4b. The manage page. (SQLite's UUID column needs a UUID, not the text id Postgres
+# accepts, so the real token check is wrapped to hand the page a UUID.)
+_real_request, _real_verify = signup.verify_manage_request, signup.verify_manage_token
+
+
+def _as_uuid(uid):
+    return uuid.UUID(uid) if uid else uid
+
+
+signup.verify_manage_request = lambda t: (lambda u, a: (_as_uuid(u), a))(*_real_request(t))
+signup.verify_manage_token = lambda t: _as_uuid(_real_verify(t))
+
+
+def manage_page(token):
+    page = client.get(f"/manage?token={token}").text
+    checked = re.findall(r'value="([^"]+)" checked>', page)
+    return page, checked
+
+
+old_token = signup.generate_manage_token(str(after[0].id))  # a link sent before this change
+page, checked = manage_page(old_token)
+check("an old-style link still opens the page with Surfside only, nothing marked",
+      checked == ["Surfside"] and "ready to add" not in page and "(new, tap Save to add)" not in page, checked)
+page, checked = manage_page(add_token)
+check("the emailed link: Surfside and Town checked", checked == ["Surfside", "Town"], checked)
+check("the button reads 'Save'", '<button type="submit" class="btn-primary">Save</button>' in page)
+check("with the approved note above the list",
+      "Town is ready to add. Review your neighborhoods and tap Save." in page)
+check("and Town alone marked '(new, tap Save to add)'",
+      page.count("(new, tap Save to add)") == 1
+      and re.search(r'value="Town" checked> Town <span class="new-tag">\(new, tap Save to add\)</span>', page))
+check("opening the link saves nothing", user("ok@example.org")[1] == ["Surfside"])
+page, checked = manage_page(signup.generate_manage_token(str(after[0].id), add=["Town", "Polpis", "Atlantis", "Surfside"]))
+check("several: 'Town and Polpis are ready to add'; unknown and current names dropped",
+      "Town and Polpis are ready to add." in page and page.count("(new, tap Save to add)") == 2
+      and checked == ["Polpis", "Surfside", "Town"] and "Atlantis" not in page, checked)
+check("a tampered link is refused", "This manage link has expired" in manage_page(add_token[:-2] + "xx")[0])
+
+saved_at = datetime.now(timezone.utc)
+page = client.post(f"/manage/{add_token}", data={"neighborhoods": ["Surfside", "Town"]}).text
+check("tapping Save adds Town", user("ok@example.org")[1] == ["Surfside", "Town"])
+with Session() as db:
+    subs = {x.neighborhood: x for x in db.query(User).filter_by(email="ok@example.org").one().subscriptions}
+    surfside_start, surfside_primary = subs["Surfside"].created_at, subs["Surfside"].is_primary
+check("Save keeps Surfside's row: its start date is unchanged (and it stays primary)",
+      surfside_start == before[2][0] and surfside_primary, (surfside_start, before[2]))
+check("after saving, nothing is marked new",
+      "Subscriptions updated successfully." in page and "(new, tap Save to add)" not in page)
+
+# D-7 for a neighborhood added this way: only results found after the save
+with Session() as db:
+    saved = db.query(User).filter_by(email="ok@example.org").one()
+    _ = saved.subscriptions
+check("Town counts from when it was saved",
+      abs((email.subscription_cutoff(saved, "Town") - saved_at).total_seconds()) < 60)
+check("so older Town results aren't emailed (no backlog)",
+      not email.is_new_for_subscriber(saved, "Town", saved_at - timedelta(days=1))
+      and not email.is_new_for_subscriber(saved, "Town", datetime(2026, 4, 1, tzinfo=timezone.utc)))
+check("and Town results found after the save are",
+      email.is_new_for_subscriber(saved, "Town", saved_at + timedelta(minutes=5)))
+check("a Surfside result found before the save but after subscribing is still emailed",
+      email.is_new_for_subscriber(saved, "Surfside", datetime(2026, 4, 1, tzinfo=timezone.utc)))
+signup.verify_manage_request, signup.verify_manage_token = _real_request, _real_verify
 
 # 5. Same page every time
 first = pages["new"]
