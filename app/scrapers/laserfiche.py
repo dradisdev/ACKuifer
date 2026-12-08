@@ -1283,9 +1283,16 @@ def _process_document(
         elif parsed.get("sample_date"):
             sample_date = _parse_date(parsed["sample_date"])
 
+        # No date in the file name or the report text: a result without a date
+        # can't be ordered or labelled, so hold it for hand entry (PRD 4.2).
+        if sample_date is None:
+            _hold(stats, doc_id, "no sample date in the file name or the report",
+                  actual_map_number, parcel_number, date_str, parsed)
+            return
+
         # A future or implausibly old date is a typo (a name ending _30360714
         # for 2026-07-14): hold it for hand entry rather than publish it.
-        date_problem = sample_date_problem(sample_date.date() if sample_date else None)
+        date_problem = sample_date_problem(sample_date.date())
         if date_problem:
             _hold(stats, doc_id, date_problem, actual_map_number, parcel_number, date_str, parsed)
             return

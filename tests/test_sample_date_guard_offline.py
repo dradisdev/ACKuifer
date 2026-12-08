@@ -4,7 +4,8 @@ Staging 2026-12-03: a Board of Health report named PFAS_Sampling_30360714 (the
 report says Sampled 7/14/2026) was published as Jul 14, 3036 and showed under
 "Last 30 days". Now:
   1. sample_date_problem() names a future or implausibly old date
-  2. the Board of Health crawler holds such a report for hand entry (no result)
+  2. the Board of Health crawler holds such a report for hand entry (no result),
+     and also one with no date in the file name or the report (PRD 4.2)
   3. the MassDEP crawler stores no such sample and lists it in the run's errors
   4. admin hand entry refuses the same dates
 Run: python3 tests/test_sample_date_guard_offline.py
@@ -79,6 +80,24 @@ check("the hold says why", held.get("425046", {}).get("reason") == "sample date 
 check("an implausibly old report is held", "100" in held and "100" not in published)
 check("a good date still publishes", published.get("200") == date(2026, 7, 14), published)
 check("held reports are counted", stats["held_reports"] == 2, stats)
+
+# 2b. No date anywhere: held, not published without a date (PRD 4.2)
+NO_DATE = REPORT.replace("Sampled:7/14/2026 07:00 By:\n", "")
+lf._parse_report = lambda page, doc_id: lf._parse_report_text(NO_DATE)
+lf._process_document(None, stats, {"id": "300", "name": "PFAS_Sampling_Report"}, "21", "21 83")
+lf._process_document(None, stats, {"id": "301", "name": "PFAS_Sampling_20260714"}, "21", "21 84")
+lf._parse_report = lambda page, doc_id: lf._parse_report_text(REPORT)
+lf._process_document(None, stats, {"id": "302", "name": "PFAS_Sampling_Report"}, "21", "21 85")
+with Session() as db:
+    held = {h["doc_id"]: h for h in held_reports.list_held(db)}
+    published = {str(r.laserfiche_doc_id): r.sample_date for r in db.query(PfasResult).all()}
+check("no date in the name or the text: held, not published", "300" in held and "300" not in published,
+      f"held={set(held)} published={published}")
+check("the hold says why", held.get("300", {}).get("reason") == "no sample date in the file name or the report",
+      held.get("300"))
+check("a date in the name alone still publishes", published.get("301") == date(2026, 7, 14), published)
+check("a date in the text alone still publishes", published.get("302") == date(2026, 7, 14), published)
+check("nothing is published without a date", all(d is not None for d in published.values()), published)
 
 # 3. MassDEP crawler
 geocoded = []
