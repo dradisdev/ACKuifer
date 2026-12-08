@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     # Base URL for links in emails (no trailing slash)
     base_url: str = "http://localhost:8080"
 
+    # F-9: search engines are told not to index the site (X-Robots-Tag) until this is
+    # set to true on production web at launch. Default off: a forgotten variable keeps
+    # the site hidden. Staging ignores it and is never indexed.
+    allow_search_indexing: bool = False
+
     # Mapbox
     mapbox_public_token: str = ""
 
@@ -349,6 +354,13 @@ PLAUSIBLE_ENVIRONMENT_NAME: str = "production"
 # Every page title gets this suffix only in the staging Railway environment.
 STAGING_ENVIRONMENT_NAME: str = "staging"
 STAGING_TITLE_SUFFIX: str = "-staging"
+# F-9: sent as X-Robots-Tag on every response unless search indexing is allowed
+# (settings.allow_search_indexing, never on staging).
+NOINDEX_HEADER_VALUE: str = "noindex, nofollow"
+# F-9: robots.txt allows crawling, so crawlers can fetch pages and see the noindex
+# header (a Disallow would hide it and keep already-indexed pages in results).
+ROBOTS_TXT_PATH: str = "/robots.txt"
+ROBOTS_TXT: str = "User-agent: *\nAllow: /\n"
 # Custom event names. Each must match a goal in the Plausible dashboard exactly.
 ANALYTICS_EVENTS: dict = {
     "signup_submit": "Signup Submit",
