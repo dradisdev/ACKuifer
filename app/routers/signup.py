@@ -1,5 +1,7 @@
 """Signup, confirmation, unsubscribe, and subscription management routes."""
 
+import hashlib
+import hmac
 import logging
 import re
 from datetime import datetime, timezone
@@ -19,6 +21,9 @@ from app.config import (
     MCL,
     PRIVACY_LAST_UPDATED,
     PRIVACY_PATH,
+    SIGNUP_EMAIL_MAX_PER_ADDRESS,
+    SIGNUP_EMAIL_MAX_SITE_WIDE,
+    SIGNUP_EMAIL_WINDOW_SECONDS,
     STATUS_COLORS,
     TERMS_ABOUT_DATA_ID,
     TERMS_LAST_UPDATED,
@@ -26,6 +31,7 @@ from app.config import (
     settings,
 )
 from app.database import get_db
+from app.feedback import RateLimiter
 from app.geo.neighborhood import get_all_neighborhoods
 from app.models.users import Subscription, User
 from app.notifications.tokens import (
@@ -53,6 +59,24 @@ _EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 
 def _validate_email(email: str) -> bool:
     return bool(_EMAIL_RE.match(email.strip()))
+
+
+# D-16: how often the sign-up form may email one address (and all addresses).
+signup_email_limiter = RateLimiter(per_visitor=SIGNUP_EMAIL_MAX_PER_ADDRESS,
+                                   site_wide=SIGNUP_EMAIL_MAX_SITE_WIDE,
+                                   window=SIGNUP_EMAIL_WINDOW_SECONDS)
+
+
+def _address_key(email: str) -> str:
+    """A keyed hash of the address for the rate limiter, never the address itself."""
+    return hmac.new(settings.secret_key.encode(), email.encode(), hashlib.sha256).hexdigest()
+
+
+def _may_email(email: str) -> bool:
+    if signup_email_limiter.allow(_address_key(email)):
+        return True
+    logger.info("Sign-up email not sent: over the sign-up email rate limit")
+    return False
 
 
 # --- GET /pfas-info ---
@@ -135,11 +159,14 @@ def signup_submit(
             "error": "Please select at least one neighborhood.",
         })
 
-    # Check for existing user
+    # D-16: every case below ends on the same "check your email" page, so the form
+    # never reveals whether an address is subscribed. Emails are rate-limited per
+    # address (_may_email).
     existing = db.query(User).filter(User.email == email).first()
     if existing:
-        if existing.unsubscribed_at:
-            # Resubscribing — reactivate
+        if existing.unsubscribed_at or existing.confirmed_at is None:
+            # Resubscribing, or a sign-up that was never confirmed: take the new
+            # choices and send a fresh confirmation link.
             existing.unsubscribed_at = None
             existing.confirmed_at = None
             existing.mobile = mobile
@@ -153,19 +180,17 @@ def signup_submit(
                     is_primary=(i == 0),
                 ))
             db.commit()
-            _send_confirmation(existing, db)
-            return templates.TemplateResponse("signup_success.html", {
-                "request": request,
-                "email": email,
-            })
-        else:
-            # Already subscribed and active
-            return templates.TemplateResponse("signup.html", {
-                "request": request,
-                "neighborhoods": all_neighborhoods,
-                "pre_neighborhood": None,
-                "error": f"The email {email} is already subscribed. Check your inbox for a manage link, or contact us if you need help.",
-            })
+            db.refresh(existing)
+            if _may_email(email):
+                _send_confirmation(existing, db)
+        elif _may_email(email):
+            # Already confirmed: change nothing (anyone can type any address);
+            # email a fresh manage link instead.
+            _send_manage_link(existing, db)
+        return templates.TemplateResponse("signup_success.html", {
+            "request": request,
+            "email": email,
+        })
 
     # Create new user (unconfirmed)
     user = User(email=email, mobile=mobile)
@@ -181,7 +206,8 @@ def signup_submit(
     db.commit()
     db.refresh(user)
 
-    _send_confirmation(user, db)
+    if _may_email(email):
+        _send_confirmation(user, db)
 
     return templates.TemplateResponse("signup_success.html", {
         "request": request,
@@ -196,6 +222,15 @@ def _send_confirmation(user: User, db: Session):
         send_confirmation_email(user, db)
     except Exception:
         logger.exception("Failed to send confirmation email to %s", user.email)
+
+
+def _send_manage_link(user: User, db: Session):
+    """D-16: manage-link email for an already-confirmed address (imported lazily)."""
+    try:
+        from app.notifications.email import send_manage_link_email
+        send_manage_link_email(user, db)
+    except Exception:
+        logger.exception("Failed to send manage-link email")
 
 
 # --- GET /confirm/{token} ---
