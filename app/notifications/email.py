@@ -403,13 +403,21 @@ def _aware_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def subscription_cutoff(user, neighborhood: str) -> Optional[datetime]:
-    """When this user subscribed to this neighborhood (latest, if duplicated)."""
+    """When this user's alerts for this neighborhood began: the later of subscribing
+    (latest, if duplicated) and confirming.
+
+    D-16: counting from confirmation means a sign-up confirmed long after it was made
+    (an old link, or a retry) doesn't get every result found in between.
+    """
     times = [
         _aware_utc(s.created_at)
         for s in (user.subscriptions or [])
         if s.neighborhood == neighborhood and s.created_at is not None
     ]
-    return max(times) if times else None
+    if not times:
+        return None
+    confirmed = _aware_utc(getattr(user, "confirmed_at", None))
+    return max(times + [confirmed]) if confirmed else max(times)
 
 
 def is_new_for_subscriber(user, neighborhood: str, discovered_at: Optional[datetime]) -> bool:
@@ -625,6 +633,78 @@ def send_confirmation_email(user: User, db: Session) -> bool:
         return True
     except Exception:
         logger.exception("Failed to send confirmation to %s", user.email)
+        return False
+
+
+def send_manage_link_email(user: User, db: Session) -> bool:
+    """D-16: an already-confirmed address was entered on the sign-up form again.
+
+    Nothing about the subscription changes (anyone can type any address); the
+    subscriber gets a fresh manage link instead. Returns True if sent.
+    """
+    if not settings.resend_api_key:
+        logger.warning("RESEND_API_KEY not configured — skipping manage-link email")
+        return False
+
+    resend.api_key = settings.resend_api_key
+
+    from app.notifications.tokens import generate_manage_token, generate_unsubscribe_token
+
+    manage_url = f"{settings.base_url}/manage?token={generate_manage_token(str(user.id))}"
+    unsubscribe_url = f"{settings.base_url}/unsubscribe?token={generate_unsubscribe_token(str(user.id))}"
+    hood_names = [s.neighborhood for s in user.subscriptions]
+    hood_list = ", ".join(hood_names) if hood_names else "your neighborhoods"
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#F7FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<div style="max-width:640px;margin:0 auto;padding:20px;">
+
+  <div style="background:#1A3A5C;padding:16px 20px;border-radius:8px 8px 0 0;">
+    <h1 style="color:#FFFFFF;font-size:18px;margin:0;">
+      <a href="{settings.base_url}" style="color:#FFFFFF;text-decoration:none;">ACKuifer</a>
+    </h1>
+  </div>
+
+  <div style="background:#FFFFFF;padding:20px 20px 24px 20px;border-radius:0 0 8px 8px;border:1px solid #E2E8F0;border-top:none;">
+    <h2 style="color:#1A3A5C;font-size:18px;margin:0 0 12px 0;">You're already subscribed</h2>
+    <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 8px 0;">
+      Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving PFAS alerts for <strong>{html_escape(hood_list)}</strong>, and they'll continue as before.
+    </p>
+    <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 16px 0;">
+      To change your neighborhoods or stop alerts, use the button below. The link works for 7 days.
+    </p>
+
+    <div style="text-align:center;margin:24px 0;">
+      <a href="{manage_url}" style="display:inline-block;background:#2B6CB0;color:#FFFFFF;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">
+        Manage my alerts
+      </a>
+    </div>
+
+    <div style="margin-top:24px;padding-top:16px;border-top:1px solid #EDF2F7;">
+      <p style="font-size:13px;color:#718096;margin:0;">
+        If you didn't sign up, no action is needed. To stop all alerts: <a href="{unsubscribe_url}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
+      </p>
+      {_footer_note_html()}
+    </div>
+  </div>
+
+</div>
+</body>
+</html>"""
+
+    try:
+        resend.Emails.send({
+            "from": settings.email_from,
+            "to": [user.email],
+            "subject": "Manage your ACKuifer alerts",
+            "html": html,
+        })
+        logger.info("Manage-link email sent (sign-up form, already confirmed)")
+        return True
+    except Exception:
+        logger.exception("Failed to send manage-link email")
         return False
 
 

@@ -582,3 +582,11 @@ FEEDBACK_HONEYPOT_FIELD: str = "website"
 FEEDBACK_RATE_WINDOW_SECONDS: int = 3600
 FEEDBACK_MAX_PER_VISITOR: int = 5
 FEEDBACK_MAX_SITE_WIDE: int = 60
+
+# D-16: emails sent from the sign-up form to an address (confirmation, or a manage
+# link for an address that is already confirmed), counted in memory per address
+# (a keyed hash of it, never the address) and site-wide. Anyone can type any
+# address, so this bounds how often one inbox can be emailed from the form.
+SIGNUP_EMAIL_WINDOW_SECONDS: int = 3600
+SIGNUP_EMAIL_MAX_PER_ADDRESS: int = 1
+SIGNUP_EMAIL_MAX_SITE_WIDE: int = 100
