@@ -75,3 +75,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on production; runbooks for the second promotion and launch updated for how the crawler's cron service starts runs
 - 2026-12-08: D-3. Published an older hand-entered well report as the lab reported it: PFAS6 1.9 ng/L, Detect, below the state limit. The field blank read nearly the same (PFOS 1.8, PFOA 0.78 J, PFHxS 1.4 J), and the lab noted "Sample ID's on Eurofins labels are smudged and unreadable."
   Decision: publish the lab's certified data as reported, without adjusting or withholding it. No trace note, since that note applies only to Non-detect totals.
+- 2026-12-09 — D-16: a confirmed subscriber who asks for a new neighborhood gets an "Add" email whose link pre-checks it, and saving keeps the start dates of the neighborhoods they already had
+  Verified on staging (sign-up again, email, manage page, read-only database check); production's MassDEP correction numbers re-checked read-only, unchanged since Dec 3, ready for the second promotion
