@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ACKuifer Admin</title>
+  <title>ACKuifer{{ title_suffix }} Admin</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -69,6 +69,28 @@
     a { color: #2b6cb0; }
     .mono { font-family: monospace; font-size: 0.8rem; }
     .truncate { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* F-6 tabs */
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.6rem 1rem 0; background: #fff; border-bottom: 1px solid #e2e8f0; }
+    .tabs a { padding: 0.45rem 0.8rem; border-radius: 4px 4px 0 0; text-decoration: none; color: #4a5568; font-weight: 600; font-size: 0.85rem; border-bottom: 3px solid transparent; }
+    .tabs a[aria-selected="true"] { color: #1a3a5c; border-bottom-color: #2b6cb0; }
+    .tab-count { display: inline-block; min-width: 1.4em; padding: 0 0.35em; margin-left: 0.25rem; border-radius: 999px; background: #EDF2F7; color: #4a5568; font-size: 0.75rem; text-align: center; }
+    .tab-count.has-items { background: #2b6cb0; color: #fff; }
+    .tab-panel + .tab-panel { margin-top: 1.5rem; }
+    .feedback-item { border-top: 1px solid #e2e8f0; padding: 0.6rem 0; }
+    .feedback-meta { font-size: 0.8rem; color: #4a5568; overflow-wrap: anywhere; }
+    .feedback-message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.3rem 0; }
+    h2[id], .tab-panel { scroll-margin-top: 4rem; }
+    .intro, .help { font-size: 0.85rem; color: #718096; margin-bottom: 0.8rem; }
+    .banner { position: sticky; top: 0; z-index: 10; display: flex; gap: 0.6rem; align-items: start; justify-content: space-between; padding: 0.6rem 0.8rem; margin-bottom: 1rem; border-radius: 4px; font-weight: 600; }
+    .banner-ok { background: #C6F6D5; color: #22543D; }
+    .banner-error { background: #FED7D7; color: #822727; }
+    .banner button { background: none; border: none; font-size: 1.1rem; line-height: 1; cursor: pointer; color: inherit; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .btn-secondary { background: #EDF2F7; color: #1a3a5c; }
+    .btn-secondary:hover { background: #E2E8F0; }
+    select { width: 100%; padding: 0.4rem 0.6rem; border: 1px solid #cbd5e0; border-radius: 4px; font-size: 0.85rem; }
+    @media (max-width: 600px) { .container { padding: 0.75rem; } .form-inline { flex-wrap: wrap; } }
   </style>
 </head>
 <body>
@@ -81,10 +103,250 @@
     </div>
   </div>
 
-  <div class="container">
+  <nav class="tabs" aria-label="Admin sections">
+    <a href="#todo" id="tab-todo" data-tab="todo">To do <span class="tab-count{% if todo_count %} has-items{% endif %}">{{ todo_count }}</span></a>
+    <a href="#status" id="tab-status" data-tab="status">Status{% if not (lf_status.healthy and sd_status.healthy) %} <span class="tab-count has-items" title="A crawler needs attention">!</span>{% endif %}</a>
+    <a href="#records" id="tab-records" data-tab="records">Records</a>
+    <a href="#subscribers" id="tab-subscribers" data-tab="subscribers">Subscribers</a>
+    <a href="#settings" id="tab-settings" data-tab="settings">Settings</a>
+  </nav>
 
-    <!-- ===== SCRAPER STATUS ===== -->
-    <h2>Scraper Status</h2>
+  <div class="container">
+    {% if message %}
+    <div class="banner banner-{{ message[0] }}" role="{{ 'alert' if message[0] == 'error' else 'status' }}" id="banner">
+      <span>{{ message[1] }}</span>
+      <button type="button" aria-label="Close" onclick="this.parentNode.remove()">&times;</button>
+    </div>
+    {% endif %}
+
+    <!-- ===== TO DO ===== -->
+    <section class="tab-panel" id="todo" aria-labelledby="tab-todo">
+    <p class="intro">Everything here needs a decision. Each item leaves the list when it is published, corrected, accepted or dismissed.</p>
+
+    <!-- Held reports (D-10) -->
+    <h2 id="held-reports">Reports Held for Entry ({{ held_reports | length }})</h2>
+    <div class="section">
+      {% if held_reports %}
+      <p class="help">
+        These reports are not public. Open each PDF and type the <strong>PFAS6 total the lab certified</strong> for the well sample
+        (not a field blank or quality-control sample): a number, or ND. Never add up compounds yourself.
+        Tick <strong>Trace</strong> if the total is ND but the lab lists amounts below the reporting limit.
+        <strong>Review</strong> shows exactly what will be published before anything is saved. <strong>Dismiss</strong> if there is nothing to publish.
+      </p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Report</th><th>Why held</th><th>Map / Parcel</th><th>Certified total, sample date, street (no house number)</th><th></th></tr></thead>
+        <tbody>
+        {% for h in held_reports %}
+        <tr>
+          <td><a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ h.doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener" class="mono">{{ h.doc_id }}</a></td>
+          <td>{{ h.reason }}</td>
+          <td>{{ h.map_number or '?' }} / {{ h.parcel_number or '?' }}</td>
+          <td>
+            <form method="post" action="/admin/held/review" class="form-inline">
+              <input type="hidden" name="doc_id" value="{{ h.doc_id }}">
+              <input type="text" name="total" placeholder="ppt or ND" style="width:90px;" required>
+              <input type="date" name="sample_date" value="{{ h.sample_date or '' }}">
+              <input type="text" name="street_name" value="{{ h.street_name or '' }}" placeholder="Street" style="width:150px;">
+              <label style="white-space:nowrap;"><input type="checkbox" name="trace" value="true"> Trace</label>
+              <button type="submit" class="btn btn-primary btn-sm">Review</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/held/dismiss" onsubmit="return confirm('Dismiss report {{ h.doc_id }} without publishing?');">
+              <input type="hidden" name="doc_id" value="{{ h.doc_id }}">
+              <button type="submit" class="btn btn-danger btn-sm">Dismiss</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="empty-state">No reports waiting</p>
+      {% endif %}
+    </div>
+
+    <!-- PFAS6 discrepancy review -->
+    <h2 id="discrepancy-queue">PFAS6 Discrepancy Review ({{ discrepancy_queue | length }})</h2>
+    <div class="section">
+      {% if discrepancy_queue %}
+      <p class="help">
+        Records where the stored PFAS6 total differs by more than {{ discrepancy_tol }} ppt from the six components added as the lab does
+        (only values at or above the reporting limit; trace J values are left out). Small gaps from rounding are normal.
+        Check the PDF, then: <strong>Set</strong> corrects the stored total (recomputes status, sends no email);
+        <strong>Keep total</strong> keeps the stored total and takes the row off the list (it comes back if the values change);
+        <strong>Hide</strong> removes the record from public display.
+      </p>
+      <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Doc</th>
+            <th>Street</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Trace</th>
+            <th>Stored</th>
+            <th>Sum (at or above limit)</th>
+            <th>Diff</th>
+            <th>Override (ppt)</th>
+            <th></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for d in discrepancy_queue %}
+        <tr>
+          <td><a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ d.r.laserfiche_doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener" class="mono">{{ d.r.laserfiche_doc_id }}</a></td>
+          <td>{{ d.r.street_name or '—' }}</td>
+          <td>{{ d.r.sample_date.strftime('%Y-%m-%d') if d.r.sample_date else '' }}</td>
+          <td>{{ d.r.result_status }}</td>
+          <td>{{ 'Trace' if d.r.j_qualifier_present else '' }}</td>
+          <td class="mono">{{ d.r.pfas6_sum }}</td>
+          <td class="mono">{{ d.comp_sum }}</td>
+          <td class="mono">{{ '%+.2f' | format(d.diff | float) }}</td>
+          <td>
+            <form method="post" action="/admin/override-pfas6" class="form-inline" style="min-width:160px;">
+              <input type="hidden" name="result_id" value="{{ d.r.id }}">
+              <div class="form-row">
+                <input type="number" name="new_value" step="any" min="0" placeholder="ppt" style="width:80px;" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Set</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/discrepancy-accept" onsubmit="return confirm('Keep the stored total {{ d.r.pfas6_sum }} for doc {{ d.r.laserfiche_doc_id }}? It matches the PDF.');">
+              <input type="hidden" name="result_id" value="{{ d.r.id }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Keep total</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/hide-result" onsubmit="return confirm('Hide doc {{ d.r.laserfiche_doc_id }} from public display?');">
+              <input type="hidden" name="result_id" value="{{ d.r.id }}">
+              <input type="hidden" name="source" value="laserfiche">
+              <input type="hidden" name="redirect_anchor" value="discrepancy-queue">
+              <button type="submit" class="btn btn-danger btn-sm">Hide</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="empty-state">No discrepancies above tolerance</p>
+      {% endif %}
+    </div>
+
+    <!-- Geocode review queue -->
+    <h2 id="geocode-queue">Geocode Review Queue ({{ geocode_queue | length }})</h2>
+    <div class="section">
+      {% if geocode_queue %}
+      <p class="help">
+        MassDEP samples the crawler could not place. They sit at a stand-in point in the middle of the island and are
+        <strong>not on the public map or in emails</strong> until resolved. <strong>Resolve</strong> saves the coordinates you type
+        (from the PDF's map) and publishes the result; <strong>Hide</strong> keeps it off the map for good (for example a field blank).
+      </p>
+      <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Sample Location</th>
+            <th>Neighborhood</th>
+            <th>Date</th>
+            <th>PFAS6</th>
+            <th>Report</th>
+            <th>Resolve</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in geocode_queue %}
+        <tr>
+          <td>{{ r.id }}</td>
+          <td>{{ r.sample_location or 'Unknown' }}</td>
+          <td>{{ r.neighborhood or 'Unresolved' }}</td>
+          <td>{{ r.sample_date.strftime('%Y-%m-%d') if r.sample_date else '' }}</td>
+          <td>{{ '%.1f' | format(r.pfas6_sum | float) if r.pfas6_sum is not none else 'ND' }}</td>
+          <td>{% if r.source_doc_url %}<a href="{{ r.source_doc_url }}" target="_blank" rel="noopener">View PDF</a>{% else %}—{% endif %}</td>
+          <td>
+            <form method="post" action="/admin/geocode-resolve" class="form-inline" style="min-width:280px;">
+              <input type="hidden" name="result_id" value="{{ r.id }}">
+              <div class="form-row">
+                <input type="text" name="latitude" placeholder="Lat" style="width:90px;" required>
+              </div>
+              <div class="form-row">
+                <input type="text" name="longitude" placeholder="Lng" style="width:90px;" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Resolve</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/hide-result" onsubmit="return confirm('Hide record {{ r.id }} from public display?');">
+              <input type="hidden" name="result_id" value="{{ r.id }}">
+              <input type="hidden" name="source" value="massdep">
+              <input type="hidden" name="redirect_anchor" value="geocode-queue">
+              <button type="submit" class="btn btn-danger btn-sm">Hide</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="empty-state">No records pending geocode review</p>
+      {% endif %}
+    </div>
+
+    <!-- Parse error queue -->
+    <h2 id="parse-errors">Parse Errors ({{ lf_errors | length + sd_errors | length }})</h2>
+    <div class="section">
+      {% if lf_errors or sd_errors %}
+      <p class="help">
+        Reports the crawler could not read. <strong>Retry</strong> has the next crawl read the report again;
+        <strong>Dismiss</strong> keeps it out for good (nothing is published).
+      </p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Source</th><th>Report</th><th>Error</th><th>Discovered</th><th></th></tr></thead>
+        <tbody>
+        {% for doc in lf_errors + sd_errors %}
+        <tr>
+          <td>{{ 'Board of Health' if doc.source == 'laserfiche' else 'MassDEP' }}</td>
+          <td>
+            {% if doc.source == 'laserfiche' %}
+            <a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ doc.doc_key }}&repo=r-ec7bdbfe" target="_blank" rel="noopener" class="mono">{{ doc.doc_key }}</a>
+            {% else %}
+            <a href="{{ doc.doc_key }}" target="_blank" rel="noopener" class="mono truncate" style="display:inline-block;max-width:180px;">{{ doc.doc_key | truncate(40) }}</a>
+            {% endif %}
+          </td>
+          <td class="truncate" title="{{ doc.error_message or '' }}">{{ doc.error_message or 'Unknown' }}</td>
+          <td>{{ doc.discovered_at.strftime('%Y-%m-%d') if doc.discovered_at else '' }}</td>
+          <td>
+            <form method="post" action="/admin/parse-error" class="form-inline">
+              <input type="hidden" name="doc_key" value="{{ doc.doc_key }}">
+              <button type="submit" name="action" value="retry" class="btn btn-primary btn-sm">Retry</button>
+              <button type="submit" name="action" value="dismiss" class="btn btn-danger btn-sm" onclick="return confirm('Dismiss this report without publishing anything?');">Dismiss</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="empty-state">No parse errors</p>
+      {% endif %}
+    </div>
+    </section>
+
+    <!-- ===== STATUS ===== -->
+    <section class="tab-panel" id="status" aria-labelledby="tab-status">
+    <h2>Crawler Status</h2>
     <div class="grid-2">
       <!-- Laserfiche -->
       <div class="section">
@@ -157,207 +419,101 @@
       </div>
     </div>
 
-    <!-- ===== PARSE ERROR QUEUE ===== -->
-    <h2>Parse Error Queue</h2>
-    <div class="grid-2">
-      <div class="section">
-        <h3>Laserfiche Errors ({{ lf_errors | length }})</h3>
-        {% if lf_errors %}
-        <table>
-          <thead><tr><th>Doc Key</th><th>Error</th><th>Discovered</th></tr></thead>
-          <tbody>
-          {% for doc in lf_errors %}
-          <tr>
-            <td><a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ doc.doc_key }}&repo=r-ec7bdbfe" target="_blank" class="mono">{{ doc.doc_key }}</a></td>
-            <td class="truncate" title="{{ doc.error_message or '' }}">{{ doc.error_message or 'Unknown' }}</td>
-            <td>{{ doc.discovered_at.strftime('%Y-%m-%d') if doc.discovered_at else '' }}</td>
-          </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-        {% else %}
-        <p class="empty-state">No parse errors</p>
-        {% endif %}
-      </div>
-      <div class="section">
-        <h3>MassDEP Errors ({{ sd_errors | length }})</h3>
-        {% if sd_errors %}
-        <table>
-          <thead><tr><th>Doc Key</th><th>Error</th><th>Discovered</th></tr></thead>
-          <tbody>
-          {% for doc in sd_errors %}
-          <tr>
-            <td><a href="{{ doc.doc_key }}" target="_blank" class="mono truncate" style="display:inline-block;max-width:180px;">{{ doc.doc_key | truncate(40) }}</a></td>
-            <td class="truncate" title="{{ doc.error_message or '' }}">{{ doc.error_message or 'Unknown' }}</td>
-            <td>{{ doc.discovered_at.strftime('%Y-%m-%d') if doc.discovered_at else '' }}</td>
-          </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-        {% else %}
-        <p class="empty-state">No parse errors</p>
-        {% endif %}
-      </div>
-    </div>
+    </section>
 
-    <!-- ===== HELD REPORTS (D-10) ===== -->
-    <h2 id="held-reports">Reports Held for Entry ({{ held_reports | length }})</h2>
+    <!-- ===== RECORDS ===== -->
+    <section class="tab-panel" id="records" aria-labelledby="tab-records">
+    <h2 id="hidden-records">Hidden Records ({{ hidden_lf | length + hidden_sd | length }})</h2>
     <div class="section">
-      {% if held_message == 'published' %}<p><span class="status-green">Published</span> It goes out in digests after the next crawl that finds new reports.</p>
-      {% elif held_message == 'dismissed' %}<p><span class="status-gray">Dismissed</span></p>
-      {% elif held_message == 'invalid' %}<p><span class="status-red">Not saved</span> The total must be ND or a number.</p>
-      {% elif held_message == 'future-date' %}<p><span class="status-red">Not saved</span> The sample date is after today.</p>
-      {% elif held_message == 'unconfirmed' %}<p><span class="status-red">Not saved</span> Review the values, then press Publish on the review page.</p>
-      {% elif held_message == 'not-held' %}<p><span class="status-red">Not saved</span> That report is no longer waiting, or already has a result.</p>
-      {% endif %}
-      <p style="font-size:0.85rem;color:#718096;margin-bottom:0.8rem;">
-        These reports are not public. Open each PDF and type the <strong>PFAS6 total the lab certified</strong> for the well sample
-        (not a field blank or quality-control sample): a number, or ND. Never add up compounds yourself.
-        Tick <strong>Trace</strong> if the total is ND but the lab lists amounts below the reporting limit.
-        <strong>Review</strong> shows exactly what will be published before anything is saved. <strong>Dismiss</strong> if there is nothing to publish.
-      </p>
-      {% if held_reports %}
+      {% if hidden_lf or hidden_sd %}
+      <p class="help"><strong>Unhide</strong> puts a record back on the public map and table. A record that was never emailed goes in the next digest.</p>
+      <div class="table-wrap">
       <table>
-        <thead><tr><th>Report</th><th>Why held</th><th>Map / Parcel</th><th>Certified total, sample date, street (no house number)</th><th></th></tr></thead>
+        <thead><tr><th>Source</th><th>Report</th><th>Location</th><th>Neighborhood</th><th>Date</th><th>PFAS6</th><th></th></tr></thead>
         <tbody>
-        {% for h in held_reports %}
+        {% for r in hidden_lf %}
         <tr>
-          <td><a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ h.doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener" class="mono">{{ h.doc_id }}</a></td>
-          <td>{{ h.reason }}</td>
-          <td>{{ h.map_number or '?' }} / {{ h.parcel_number or '?' }}</td>
-          <td>
-            <form method="post" action="/admin/held/review" class="form-inline">
-              <input type="hidden" name="doc_id" value="{{ h.doc_id }}">
-              <input type="text" name="total" placeholder="ppt or ND" style="width:90px;" required>
-              <input type="date" name="sample_date" value="{{ h.sample_date or '' }}">
-              <input type="text" name="street_name" value="{{ h.street_name or '' }}" placeholder="Street" style="width:150px;">
-              <label style="white-space:nowrap;"><input type="checkbox" name="trace" value="true"> Trace</label>
-              <button type="submit" class="btn btn-primary btn-sm">Review</button>
-            </form>
-          </td>
-          <td>
-            <form method="post" action="/admin/held/dismiss" onsubmit="return confirm('Dismiss report {{ h.doc_id }} without publishing?');">
-              <input type="hidden" name="doc_id" value="{{ h.doc_id }}">
-              <button type="submit" class="btn btn-danger btn-sm">Dismiss</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p class="empty-state">No reports waiting</p>
-      {% endif %}
-    </div>
-
-    <!-- ===== GEOCODE REVIEW QUEUE ===== -->
-    <h2 id="geocode-queue">Geocode Review Queue ({{ geocode_queue | length }})</h2>
-    <div class="section">
-      {% if geocode_queue %}
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Sample Location</th>
-            <th>Neighborhood</th>
-            <th>Date</th>
-            <th>PFAS6</th>
-            <th>Report</th>
-            <th>Resolve</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for r in geocode_queue %}
-        <tr>
-          <td>{{ r.id }}</td>
-          <td>{{ r.sample_location or 'Unknown' }}</td>
-          <td>{{ r.neighborhood or 'Unresolved' }}</td>
+          <td>Board of Health</td>
+          <td><a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ r.laserfiche_doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener" class="mono">{{ r.laserfiche_doc_id }}</a></td>
+          <td>{{ r.street_name or '—' }}</td>
+          <td>{{ r.neighborhood or '' }}</td>
           <td>{{ r.sample_date.strftime('%Y-%m-%d') if r.sample_date else '' }}</td>
-          <td>{{ '%.1f' | format(r.pfas6_sum | float) if r.pfas6_sum is not none else 'ND' }}</td>
-          <td>{% if r.source_doc_url %}<a href="{{ r.source_doc_url }}" target="_blank" rel="noopener">View PDF</a>{% else %}—{% endif %}</td>
+          <td>{{ 'ND' if r.pfas6_sum is not none and r.pfas6_sum == 0 else (r.pfas6_sum if r.pfas6_sum is not none else '—') }}</td>
           <td>
-            <form method="post" action="/admin/geocode-resolve" class="form-inline" style="min-width:280px;">
+            <form method="post" action="/admin/unhide-result" onsubmit="return confirm('Make report {{ r.laserfiche_doc_id }} public again?');">
               <input type="hidden" name="result_id" value="{{ r.id }}">
-              <div class="form-row">
-                <input type="text" name="latitude" placeholder="Lat" style="width:90px;" required>
-              </div>
-              <div class="form-row">
-                <input type="text" name="longitude" placeholder="Lng" style="width:90px;" required>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm">Resolve</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p class="empty-state">No records pending geocode review</p>
-      {% endif %}
-    </div>
-
-    <!-- ===== PFAS6 DISCREPANCY REVIEW ===== -->
-    <h2 id="discrepancy-queue">PFAS6 Discrepancy Review ({{ discrepancy_queue | length }})</h2>
-    <div class="section">
-      <p style="font-size:0.85rem;color:#718096;margin-bottom:0.8rem;">
-        Records where the stored PFAS6 total differs by more than {{ discrepancy_tol }} ppt from the six components added as the lab does
-        (only values at or above the reporting limit; trace J values are left out). Small gaps from rounding are normal.
-        Verify against the PDF; <strong>Set</strong> corrects the stored total (recomputes status, sends no notifications), <strong>Hide</strong> removes the record from public display.
-      </p>
-      {% if discrepancy_queue %}
-      <table>
-        <thead>
-          <tr>
-            <th>Doc</th>
-            <th>Street</th>
-            <th>Date</th>
-            <th>Status</th>
-            <th>Trace</th>
-            <th>Stored</th>
-            <th>Sum (at or above limit)</th>
-            <th>Diff</th>
-            <th>Override (ppt)</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for d in discrepancy_queue %}
-        <tr>
-          <td><a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ d.r.laserfiche_doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener" class="mono">{{ d.r.laserfiche_doc_id }}</a></td>
-          <td>{{ d.r.street_name or '—' }}</td>
-          <td>{{ d.r.sample_date.strftime('%Y-%m-%d') if d.r.sample_date else '' }}</td>
-          <td>{{ d.r.result_status }}</td>
-          <td>{{ 'Trace' if d.r.j_qualifier_present else '' }}</td>
-          <td class="mono">{{ d.r.pfas6_sum }}</td>
-          <td class="mono">{{ d.comp_sum }}</td>
-          <td class="mono">{{ '%+.2f' | format(d.diff | float) }}</td>
-          <td>
-            <form method="post" action="/admin/override-pfas6" class="form-inline" style="min-width:160px;">
-              <input type="hidden" name="result_id" value="{{ d.r.id }}">
-              <div class="form-row">
-                <input type="number" name="new_value" step="any" min="0" placeholder="ppt" style="width:80px;" required>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm">Set</button>
-            </form>
-          </td>
-          <td>
-            <form method="post" action="/admin/hide-result" onsubmit="return confirm('Hide doc {{ d.r.laserfiche_doc_id }} from public display?');">
-              <input type="hidden" name="result_id" value="{{ d.r.id }}">
               <input type="hidden" name="source" value="laserfiche">
-              <input type="hidden" name="redirect_anchor" value="discrepancy-queue">
-              <button type="submit" class="btn btn-danger btn-sm">Hide</button>
+              <input type="hidden" name="redirect_anchor" value="hidden-records">
+              <button type="submit" class="btn btn-primary btn-sm">Unhide</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        {% for r in hidden_sd %}
+        <tr>
+          <td>MassDEP</td>
+          <td>{% if r.source_doc_url %}<a href="{{ r.source_doc_url }}" target="_blank" rel="noopener">Record {{ r.id }}</a>{% else %}Record {{ r.id }}{% endif %}</td>
+          <td>{{ r.sample_location or '—' }}</td>
+          <td>{{ r.neighborhood or '' }}</td>
+          <td>{{ r.sample_date.strftime('%Y-%m-%d') if r.sample_date else '' }}</td>
+          <td>{{ r.pfas6_sum if r.pfas6_sum is not none else 'ND' }}</td>
+          <td>
+            <form method="post" action="/admin/unhide-result" onsubmit="return confirm('Make MassDEP record {{ r.id }} public again?');">
+              <input type="hidden" name="result_id" value="{{ r.id }}">
+              <input type="hidden" name="source" value="massdep">
+              <input type="hidden" name="redirect_anchor" value="hidden-records">
+              <button type="submit" class="btn btn-primary btn-sm">Unhide</button>
             </form>
           </td>
         </tr>
         {% endfor %}
         </tbody>
       </table>
+      </div>
       {% else %}
-      <p class="empty-state">No discrepancies above tolerance</p>
+      <p class="empty-state">No hidden records</p>
       {% endif %}
     </div>
 
-    <!-- ===== SUBSCRIBER SUMMARY ===== -->
+    <h2 id="hide-unhide">Hide / Unhide by Record ID</h2>
+    <div class="section">
+      <p class="help">Find record IDs using <a href="/map?debug=1">/map?debug=1</a> (admin only). Board of Health IDs are long (UUID); MassDEP IDs are numbers.
+        To correct a total, use Set in the discrepancy review under To do.</p>
+      <div class="grid-2">
+        <form method="post" action="/admin/hide-result">
+          <div class="form-row">
+            <label for="hide-id">Record ID</label>
+            <input type="text" id="hide-id" name="result_id" placeholder="e.g. 42 or UUID" required>
+          </div>
+          <div class="form-row">
+            <label for="hide-source">Source</label>
+            <select id="hide-source" name="source">
+              <option value="laserfiche">Board of Health (Laserfiche)</option>
+              <option value="massdep">Source Discovery (MassDEP)</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-danger btn-sm" style="margin-top:0.5rem;">Hide Record</button>
+        </form>
+        <form method="post" action="/admin/unhide-result">
+          <div class="form-row">
+            <label for="unhide-id">Record ID</label>
+            <input type="text" id="unhide-id" name="result_id" placeholder="e.g. 42 or UUID" required>
+          </div>
+          <div class="form-row">
+            <label for="unhide-source">Source</label>
+            <select id="unhide-source" name="source">
+              <option value="laserfiche">Board of Health (Laserfiche)</option>
+              <option value="massdep">Source Discovery (MassDEP)</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" style="margin-top:0.5rem;">Unhide Record</button>
+        </form>
+      </div>
+    </div>
+    </section>
+
+    <!-- ===== SUBSCRIBERS ===== -->
+    <section class="tab-panel" id="subscribers" aria-labelledby="tab-subscribers">
     <h2>Subscribers</h2>
     <div class="grid-2">
       <div class="section">
@@ -382,43 +538,34 @@
       </div>
     </div>
 
-    <!-- ===== HIDE / UNHIDE RECORD ===== -->
-    <h2 id="hide-unhide">Hide / Unhide Record</h2>
-    <div class="section">
-      <p style="font-size:0.85rem;color:#718096;margin-bottom:0.8rem;">Find record IDs using <a href="/map?debug=1">/map?debug=1</a> (admin only)</p>
-      <div class="grid-2">
-        <form method="post" action="/admin/hide-result">
-          <div class="form-row">
-            <label for="hide-id">Record ID</label>
-            <input type="text" id="hide-id" name="result_id" placeholder="e.g. 42 or UUID" required>
-          </div>
-          <div class="form-row">
-            <label for="hide-source">Source</label>
-            <select id="hide-source" name="source" style="width:100%;padding:0.4rem 0.6rem;border:1px solid #cbd5e0;border-radius:4px;font-size:0.85rem;">
-              <option value="laserfiche">Board of Health (Laserfiche)</option>
-              <option value="massdep">Source Discovery (MassDEP)</option>
-            </select>
-          </div>
-          <button type="submit" class="btn btn-danger btn-sm" style="margin-top:0.5rem;">Hide Record</button>
-        </form>
-        <form method="post" action="/admin/unhide-result">
-          <div class="form-row">
-            <label for="unhide-id">Record ID</label>
-            <input type="text" id="unhide-id" name="result_id" placeholder="e.g. 42 or UUID" required>
-          </div>
-          <div class="form-row">
-            <label for="unhide-source">Source</label>
-            <select id="unhide-source" name="source" style="width:100%;padding:0.4rem 0.6rem;border:1px solid #cbd5e0;border-radius:4px;font-size:0.85rem;">
-              <option value="laserfiche">Board of Health (Laserfiche)</option>
-              <option value="massdep">Source Discovery (MassDEP)</option>
-            </select>
-          </div>
-          <button type="submit" class="btn btn-primary btn-sm" style="margin-top:0.5rem;">Unhide Record</button>
+    {# F-1: what visitors sent through /feedback, newest first. #}
+    <div class="section" id="feedback">
+      <h3>Feedback ({{ feedback | length }})</h3>
+      {% if feedback %}
+      {% for f in feedback %}
+      <div class="feedback-item">
+        <div class="feedback-meta">
+          <strong>{{ feedback_topics.get(f.topic, f.topic) }}</strong>
+          &middot; {{ f.created_at.strftime('%b %-d, %Y %H:%M UTC') if f.created_at else '' }}
+          &middot; from {{ f.page or 'unknown page' }}
+          &middot; {% if f.email %}<a href="mailto:{{ f.email }}">{{ f.email }}</a>{% else %}no email given{% endif %}
+          &middot; #{{ f.id }}
+        </div>
+        <div class="feedback-message">{{ f.message }}</div>
+        <form method="post" action="/admin/feedback/delete" onsubmit="return confirm('Delete feedback #{{ f.id }}?');">
+          <input type="hidden" name="feedback_id" value="{{ f.id }}">
+          <button type="submit" class="btn btn-danger btn-sm">Delete</button>
         </form>
       </div>
+      {% endfor %}
+      {% else %}
+      <p class="empty-state">No feedback yet</p>
+      {% endif %}
     </div>
+    </section>
 
-    <!-- ===== EDITABLE CONTENT ===== -->
+    <!-- ===== SETTINGS ===== -->
+    <section class="tab-panel" id="settings" aria-labelledby="tab-settings">
     <h2 id="editable-content">Editable Content</h2>
     <div class="section">
       <form method="post" action="/admin/save-config">
@@ -427,34 +574,6 @@
           <label for="water_warning_text">Warning text displayed on signup page</label>
           <textarea id="water_warning_text" name="water_warning_text">{{ config_map.get('water_warning_text', 'Private well owners: ACKuifer monitors the Town of Nantucket Well Testing Program and the MassDEP Source Discovery Program. If you are on municipal water (Wannacomet Water), these results may not apply to you.') }}</textarea>
         </div>
-
-        <h3 style="margin-top:1.2rem;">PFAS Info Page — Get Tested (Nantucket)</h3>
-        {% for i in range(1, 4) %}
-        <div class="form-row" style="display:grid;grid-template-columns:1fr 2fr;gap:0.5rem;">
-          <div>
-            <label>Link {{ i }} label</label>
-            <input type="text" name="pfas_info_tested_label_{{ i }}" value="{{ config_map.get('pfas_info_tested_label_' ~ i, '') }}">
-          </div>
-          <div>
-            <label>URL</label>
-            <input type="url" name="pfas_info_tested_url_{{ i }}" value="{{ config_map.get('pfas_info_tested_url_' ~ i, '') }}">
-          </div>
-        </div>
-        {% endfor %}
-
-        <h3 style="margin-top:1.2rem;">PFAS Info Page — Understand Your Results (MassDEP)</h3>
-        {% for i in range(1, 4) %}
-        <div class="form-row" style="display:grid;grid-template-columns:1fr 2fr;gap:0.5rem;">
-          <div>
-            <label>Link {{ i }} label</label>
-            <input type="text" name="pfas_info_results_label_{{ i }}" value="{{ config_map.get('pfas_info_results_label_' ~ i, '') }}">
-          </div>
-          <div>
-            <label>URL</label>
-            <input type="url" name="pfas_info_results_url_{{ i }}" value="{{ config_map.get('pfas_info_results_url_' ~ i, '') }}">
-          </div>
-        </div>
-        {% endfor %}
 
         <h3 style="margin-top:1.2rem;">Email Digest Settings</h3>
         <div class="form-row">
@@ -465,7 +584,29 @@
         <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Save Content</button>
       </form>
     </div>
+    </section>
 
   </div>
+  <script>
+  // F-6 tabs. Without this script every section shows, one after another.
+  (function () {
+    var panels = Array.prototype.slice.call(document.querySelectorAll('.tab-panel'));
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs a'));
+    function show(hash, scroll) {
+      var target = hash && hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+      var panel = target && target.closest ? target.closest('.tab-panel') : null;
+      if (!panel) { panel = panels[0]; target = null; }
+      panels.forEach(function (p) { p.hidden = p !== panel; });
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', t.getAttribute('data-tab') === panel.id ? 'true' : 'false'); });
+      if (scroll) {
+        if (target && target !== panel) { target.scrollIntoView(); } else { window.scrollTo(0, 0); }
+      }
+    }
+    window.addEventListener('hashchange', function () { show(location.hash, true); });
+    show(location.hash, false);
+    // After load, so the browser's own jump to the #section doesn't hide the tabs.
+    window.addEventListener('load', function () { setTimeout(function () { show(location.hash, true); }, 0); });
+  })();
+  </script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ACKuifer — Check Your Email</title>
+  <title>ACKuifer{{ title_suffix }} — Check Your Email</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -42,6 +42,8 @@
     }
     @media (max-width: 480px) { .container { padding: 1.5rem 1rem; } }
   </style>
+{% set analytics_event = "signup_submit" %}
+{% include "_analytics.html" %}
 </head>
 <body>
   <div class="topbar">
@@ -55,20 +57,20 @@
     <div class="icon">&#9993;</div>
     <h2>Check your email</h2>
     <p class="message">
-      We sent a confirmation link to:
+      Look for an email from ACKuifer at:
     </p>
     <div class="email-highlight">{{ email }}</div>
     <p class="message">
-      Click the link in that email to activate your PFAS alerts.
+      Click the link in it to activate your PFAS alerts. If this address is already subscribed, the email has a link to manage your alerts instead.
     </p>
     <p class="help-text">
-      Didn't get it? Check your spam folder. The email comes from alerts@ackuifer.org.
+      Didn't get it? Check your spam folder. The email comes from alerts@ackuifer.org. If it still hasn't arrived, you can sign up again after an hour.
     </p>
 
     <a href="/map" class="btn-secondary">View the map while you wait</a>
 
     <footer>
-      <a href="/pfas-info" style="color:#4a5568;">Learn about PFAS</a> &middot; <a href="{{ privacy_path }}" style="color:#4a5568;">Privacy</a>
+      <a href="/pfas-info" style="color:#4a5568;">Learn about PFAS</a> &middot; <a href="{{ privacy_path }}" style="color:#4a5568;">Privacy</a> &middot; <a href="{{ terms_path }}" style="color:#4a5568;">Terms</a>
     </footer>
   </div>
 </body>

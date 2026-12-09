@@ -41,6 +41,9 @@ class PfasResult(Base):
     # D-3b: no longer written or read. The label is now computed from sample age
     # (app.routers.api.older_report_label). Kept so migration 004 is unchanged.
     older_report = Column(Boolean, nullable=False, default=False, server_default="false")
+    # D-11 (migration 006): the lab marked a PFAS6 value as an estimate (E, over the
+    # calibration range) with no re-run to replace it; the popup says it may be higher.
+    lab_estimate = Column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class SourceDiscoveryResult(Base):
@@ -68,3 +71,5 @@ class SourceDiscoveryResult(Base):
     geocode_review_needed = Column(Boolean, default=False)
     hidden = Column(Boolean, default=False)
     notified_at = Column(DateTime(timezone=True), nullable=True)
+    # D-11 (migration 006): see PfasResult.lab_estimate
+    lab_estimate = Column(Boolean, nullable=False, default=False, server_default="false")

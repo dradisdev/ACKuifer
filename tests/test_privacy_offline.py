@@ -32,7 +32,7 @@ logging.disable(logging.CRITICAL)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.config import CONTACT_EMAIL, PRIVACY_LAST_UPDATED, PRIVACY_PATH, settings  # noqa: E402
+from app.config import FEEDBACK_PATH, PRIVACY_LAST_UPDATED, PRIVACY_PATH, settings  # noqa: E402
 from app.main import app  # noqa: E402
 from app.notifications import email  # noqa: E402
 from app.routers import map as map_router, signup as signup_router  # noqa: E402
@@ -51,25 +51,28 @@ resp = TestClient(app).get(PRIVACY_PATH)
 check("GET /privacy returns 200", resp.status_code == 200, resp.status_code)
 page = resp.text
 flat = " ".join(page.split())  # the template wraps sentences across lines
-for heading in ("What you share with us", "About the data on ACKuifer", "How we use it",
+for heading in ("What you share with us", "How we use it",
                 "The services that help us run ACKuifer", "Cookies",
                 "To stop receiving emails from ACKuifer", "Questions"):
     check(f"privacy page has section '{heading}'", f"<h3>{heading}</h3>" in page)
 check("privacy page says neighborhoods, not streets",
       "neighborhoods" in page and "street names" not in page)
 check("privacy page names Plausible and feedback", "Plausible" in page and "feedback" in page)
-check("privacy page names both data sources",
-      "Town of Nantucket Board of Health" in flat and "(MassDEP)" in flat)
+# F-2: "About the data on ACKuifer" moved to the terms page (tests/test_terms_offline.py).
+check("privacy page no longer has 'About the data'", "About the data" not in page)
+check("privacy page says 'address search', not 'map search'",
+      "address search" in flat and "map search" not in flat)
 check("privacy page names OpenStreetMap", "OpenStreetMap" in page)
-check("privacy page shows the contact address", f'mailto:{CONTACT_EMAIL}' in page)
+check("privacy page: contact through the feedback form, no email address (F-1)",
+      f'href="{FEEDBACK_PATH}?topic=request"' in page and "mailto:" not in page and "@ackuifer" not in page)
 check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 
 # 2. Every public page links to it. New templates count as public unless listed here.
 # search_handoff.html is never seen: it replaces itself with the map at once.
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "privacy.html",
-              "search_handoff.html"}
+              "search_handoff.html", "_analytics.html", "_feedback_banner.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
-check("found the 8 public templates", len(public) == 8, public)
+check("found the 11 public templates (F-1 adds feedback.html)", len(public) == 11, public)
 link = f'href="{PRIVACY_PATH}"'
 for env_name, templates in (("map", map_router.templates), ("signup", signup_router.templates)):
     for name in public:
@@ -82,7 +85,8 @@ for name in ("admin.html", "admin_login.html", "admin_held_confirm.html"):
 # 3. Emails
 email_link = f'href="{settings.base_url}{PRIVACY_PATH}"'
 digest = email._build_digest_html("Madaket", [], "https://u.test/unsub", "https://u.test/manage")
-check("digest email links to privacy", email_link in digest)
+check("digest email links to privacy (with the digest's UTM tags)",
+      f'href="{settings.base_url}{PRIVACY_PATH}?utm_source=digest&amp;utm_medium=email"' in digest)
 reconfirm = email._build_reconfirmation_html("a@example.com", "https://u.test/re", "https://u.test/unsub")
 check("reconfirmation email links to privacy", email_link in reconfirm)
 
@@ -174,7 +178,7 @@ check("search (not found): error message handed to the map", "No results found f
 resp, _ = _search(_fails)
 check("search (geocoder fails): error message handed to the map", "temporarily unavailable" in resp.text)
 page_map = TestClient(app).get("/map").text
-check("map page reads the handoff and marks fresh searches for A-1's Map Search event",
+check("map page reads the handoff and marks fresh searches for A-1's search view",
       "sessionStorage.removeItem(key)" in page_map and "_searchFresh = _search !== null;" in page_map)
 resp = TestClient(app).post("/map?" + urllib.parse.urlencode({"neighborhood": hood}),
                             data={"address": ADDRESS}, follow_redirects=False)

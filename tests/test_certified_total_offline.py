@@ -8,6 +8,7 @@ All report text is made up; it only copies the shape of each lab layout.
   Also: the trace flag behind the map note, and the review sum that leaves out trace values
 Run: python3 tests/test_certified_total_offline.py
 """
+import logging
 import os
 import sys
 from datetime import date
@@ -211,9 +212,24 @@ email.send_held_reports_alert = lambda items: False
 with Session() as db:
     held_reports.send_held_alert(db)
 email.send_held_reports_alert = lambda items: sent.append(items) or True
+_alert_logs = []
+
+
+class _AlertLogs(logging.Handler):
+    def emit(self, record):
+        _alert_logs.append(record.getMessage())
+
+
+held_reports.logger.addHandler(_AlertLogs())
+held_reports.logger.setLevel(logging.INFO)
 with Session() as db:
     first, second = held_reports.send_held_alert(db), held_reports.send_held_alert(db)
+held_reports.logger.handlers.clear()
 check("a failed alert is retried, a sent one isn't repeated", (first, second, len(sent)) == (2, 0, 1), f"{first} {second}")
+check("the log says the alert was sent, with the count",
+      any(m.startswith("Held-report alert sent for 2 report(s)") for m in _alert_logs), str(_alert_logs))
+check("the log says when there is nothing new to send",
+      any(m.startswith("Held-report alert: nothing new to send (2 held") for m in _alert_logs), str(_alert_logs))
 
 for raw, expected in [("ND", 0.0), (" nd ", 0.0), ("32.5", 32.5), ("-1", None), ("abc", None), ("inf", None), ("nan", None)]:
     check(f"typed total {raw!r}", held_reports.parse_total(raw) == expected, str(held_reports.parse_total(raw)))
@@ -239,10 +255,10 @@ check("reviewing needs an admin login", r.headers["location"] == "/admin/login")
 
 admin._is_authenticated = lambda request: True
 r = client.post("/admin/held/review", data={"doc_id": "111", "total": "lots"}, follow_redirects=False)
-check("a bad total is refused", "held=invalid" in r.headers["location"], r.headers["location"])
+check("a bad total is refused", "msg=held-invalid" in r.headers["location"], r.headers["location"])
 r = client.post("/admin/held/review", data={"doc_id": "111", "total": "5", "sample_date": "2999-01-01"},
                 follow_redirects=False)
-check("a sample date after today is refused", "held=future-date" in r.headers["location"], r.headers["location"])
+check("a sample date after today is refused", "msg=held-future-date" in r.headers["location"], r.headers["location"])
 ENTRY = {"doc_id": "111", "total": "32.5", "sample_date": "2025-01-02", "street_name": "12 Example Rd", "trace": "true"}
 r = client.post("/admin/held/review", data=ENTRY, follow_redirects=False)
 page = r.text
@@ -257,9 +273,9 @@ check("review's Publish button posts the same values, confirmed",
 r = client.post("/admin/held/publish", data=ENTRY, follow_redirects=False)
 with Session() as db:
     check("publishing without the review step is refused",
-          "held=unconfirmed" in r.headers["location"] and db.query(PfasResult).count() == 0)
+          "msg=held-unconfirmed" in r.headers["location"] and db.query(PfasResult).count() == 0)
 r = client.post("/admin/held/publish", data={**ENTRY, "confirmed": "yes"}, follow_redirects=False)
-check("published from the review page", "held=published" in r.headers["location"], r.headers["location"])
+check("published from the review page", "msg=held-published" in r.headers["location"], r.headers["location"])
 with Session() as db:
     row = db.query(PfasResult).filter_by(laserfiche_doc_id=111).one()
     check("entered result has the lab's total and status",
@@ -270,7 +286,7 @@ with Session() as db:
     check("entered result is not yet notified", row.notified_at is None and row.sample_date == date(2025, 1, 2))
     check("it leaves the queue", [h["doc_id"] for h in held_reports.list_held(db)] == ["222"])
 r = client.post("/admin/held/publish", data={"doc_id": "111", "total": "1", "confirmed": "yes"}, follow_redirects=False)
-check("it can't be published twice", "held=not-held" in r.headers["location"])
+check("it can't be published twice", "msg=held-not-held" in r.headers["location"])
 client.post("/admin/held/dismiss", data={"doc_id": "222"}, follow_redirects=False)
 with Session() as db:
     check("a dismissed report leaves the queue unpublished",
@@ -286,7 +302,7 @@ page_html = admin.templates.env.get_template("admin.html")
 with Session() as db:
     held_reports.hold_report(db, "444", "<b>reason</b>", map_number="1", parcel_number="2")
     rows = held_reports.list_held(db)
-html = page_html.render(held_reports=rows, held_message="published", lf_status={}, sd_status={}, lf_errors=[],
+html = page_html.render(held_reports=rows, message=("ok", "Report 444 published."), lf_status={}, sd_status={}, lf_errors=[],
                         sd_errors=[], geocode_queue=[], discrepancy_queue=[], hood_counts=[], config_map={})
 check("admin page lists held reports with an escaped reason",
       'value="444"' in html and "&lt;b&gt;reason" in html and "/admin/held/review" in html)

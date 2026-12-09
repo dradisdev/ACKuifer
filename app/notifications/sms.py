@@ -74,13 +74,14 @@ def send_sms_alert(user, result, source: str) -> bool:
     neighborhood = result.neighborhood or "Nantucket"
 
     if source == "laserfiche":
-        street = normalize_street_name(strip_unit_designator(result.street_name)) or "Unknown location"
+        street = normalize_street_name(strip_unit_designator(result.street_name),
+                                       result.neighborhood) or "Unknown location"
         doc_url = (
             f"https://portal.laserfiche.com/Portal/DocView.aspx"
             f"?id={result.laserfiche_doc_id}&repo=r-ec7bdbfe"
         )
     else:
-        street = normalize_street_name(_clean_sd_street_name(result.sample_location))
+        street = normalize_street_name(_clean_sd_street_name(result.sample_location), result.neighborhood)
         doc_url = result.source_doc_url.split("#")[0] if result.source_doc_url else None
 
     older = source == "laserfiche" and older_report_label(result) is not None

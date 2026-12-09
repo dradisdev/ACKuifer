@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Review Held Report</title>
+  <title>Review Held Report{{ title_suffix }}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -35,7 +35,7 @@
       <p style="margin-bottom:0.8rem;">Compare each value with the
         <a href="https://portal.laserfiche.com/Portal/DocView.aspx?id={{ p.doc_id }}&repo=r-ec7bdbfe" target="_blank" rel="noopener">lab report</a>.
         Publishing puts this result on the public map at once.</p>
-      {% if p.above_mcl %}<p class="warn">This total is above the MCL (20 ppt): it will show as Above MCL.</p>{% endif %}
+      {% if p.above_mcl %}<p class="warn">This total is above the MCL (20 ppt): it will show as {{ above_limit_label | default('Above state limit') }}.</p>{% endif %}
       {% if not p.sample_date %}<p class="warn">No sample date: the result will show without a date.</p>{% endif %}
       {% if not p.street_name %}<p class="warn">No street name: the map will use the parcel's street.</p>{% endif %}
       {% if p.trace_ignored %}<p class="warn">Trace is only kept on an ND total, so it will not be saved.</p>{% endif %}

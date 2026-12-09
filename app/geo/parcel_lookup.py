@@ -128,3 +128,23 @@ def parcel_street_name(map_number: str, parcel_number: str) -> Optional[str]:
         if result:
             return result
     return None
+
+
+def town_street_names() -> frozenset:
+    """Every street name in the Town's parcel street index (D-14: the reference spellings)."""
+    _load()
+    return frozenset(v for v in _parcel_streets.values() if v)
+
+
+def parcels_by_street() -> dict:
+    """{street name: [(lat, lng) centroid of each parcel on it]} from the street index.
+
+    D-11: used to place a flagged MassDEP row on its street. Parcels with no
+    street name (empty index entry) or no centroid are left out.
+    """
+    _load()
+    out: dict = {}
+    for par_id, street in _parcel_streets.items():
+        if street and par_id in _parcel_centroids:
+            out.setdefault(street, []).append(_parcel_centroids[par_id])
+    return out

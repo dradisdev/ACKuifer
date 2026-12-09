@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ACKuifer — {% if success %}Confirmed{% else %}Error{% endif %}</title>
+  <title>ACKuifer{{ title_suffix }} — {% if success %}Confirmed{% else %}Error{% endif %}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -53,6 +53,8 @@
     }
     @media (max-width: 480px) { .container { padding: 1.5rem 1rem; } }
   </style>
+{% set analytics_event = "signup_confirmed" if success else none %}
+{% include "_analytics.html" %}
 </head>
 <body>
   <div class="topbar">
@@ -89,7 +91,7 @@
     {% endif %}
 
     <footer>
-      <a href="/pfas-info" style="color:#4a5568;">Learn about PFAS</a> &middot; <a href="{{ privacy_path }}" style="color:#4a5568;">Privacy</a>
+      <a href="/pfas-info" style="color:#4a5568;">Learn about PFAS</a> &middot; <a href="{{ privacy_path }}" style="color:#4a5568;">Privacy</a> &middot; <a href="{{ terms_path }}" style="color:#4a5568;">Terms</a>
     </footer>
   </div>
 </body>

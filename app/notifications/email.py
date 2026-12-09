@@ -5,11 +5,22 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from html import escape as html_escape
 from typing import Optional
+from urllib.parse import urlencode
 
 import resend
 from sqlalchemy.orm import Session
 
-from app.config import MCL, PRIVACY_PATH, RETEST_WINDOW_DAYS, SMS_THRESHOLD, settings
+from app.config import (
+    DIGEST_UTM_PARAMS,
+    ABOVE_LIMIT_LABEL,
+    EARLIEST_PLAUSIBLE_SAMPLE_DATE,
+    MCL,
+    PRIVACY_PATH,
+    RETEST_WINDOW_DAYS,
+    SMS_THRESHOLD,
+    TERMS_PATH,
+    settings,
+)
 from app.models.results import PfasResult, SourceDiscoveryResult
 from app.models.users import Subscription, User
 
@@ -20,15 +31,24 @@ from app.geo.street_names import normalize_street_name
 from app.routers.api import _clean_sd_street_name, older_report_label, strip_unit_designator
 
 
-def _footer_note_html() -> str:
+def _digest_link(url: str) -> str:
+    """A-1: tag a digest link to our own site, escaped for an HTML attribute."""
+    separator = "&" if "?" in url else "?"
+    return html_escape(f"{url}{separator}{urlencode(DIGEST_UTM_PARAMS)}")
+
+
+def _footer_note_html(link=lambda url: url) -> str:
     """Closing footer line shared by the digest, confirmation and reconfirmation emails.
 
     F-3: carries the Privacy link, built from BASE_URL like every other emailed link.
+    F-2: and the Terms link, the same way.
+    The digest passes `link` to add its UTM tags (A-1); other emails don't.
     """
     return f"""<p style="font-size:12px;color:#A0AEC0;margin:8px 0 0 0;">
         ACKuifer is an independent public-interest service. Your email is never shared.
-        <a href="{settings.base_url}" style="color:#A0AEC0;">ackuifer.org</a> &middot;
-        <a href="{settings.base_url}{PRIVACY_PATH}" style="color:#A0AEC0;">Privacy</a>
+        <a href="{link(settings.base_url)}" style="color:#A0AEC0;">ackuifer.org</a> &middot;
+        <a href="{link(settings.base_url + PRIVACY_PATH)}" style="color:#A0AEC0;">Privacy</a> &middot;
+        <a href="{link(settings.base_url + TERMS_PATH)}" style="color:#A0AEC0;">Terms</a>
       </p>"""
 
 
@@ -49,13 +69,14 @@ def _format_value(pfas6_sum) -> str:
 def _result_to_email_row(result, source: str) -> dict:
     """Normalize a PfasResult or SourceDiscoveryResult into a dict for the email template."""
     if source == "laserfiche":
-        street = normalize_street_name(strip_unit_designator(result.street_name)) or "Unknown location"
+        street = normalize_street_name(strip_unit_designator(result.street_name),
+                                       result.neighborhood) or "Unknown location"
         doc_url = (
             f"https://portal.laserfiche.com/Portal/DocView.aspx"
             f"?id={result.laserfiche_doc_id}&repo=r-ec7bdbfe"
         )
     else:
-        street = normalize_street_name(_clean_sd_street_name(result.sample_location))
+        street = normalize_street_name(_clean_sd_street_name(result.sample_location), result.neighborhood)
         doc_url = result.source_doc_url.split("#")[0] if result.source_doc_url else None
 
     pfas6 = float(result.pfas6_sum) if result.pfas6_sum is not None else 0.0
@@ -221,7 +242,7 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
         bg = "#FFF5F5" if highlight else "#FFFFFF"
         bold = "font-weight:700;" if highlight else ""
         value_color = "color:#E53E3E;" if r["above_mcl"] else ""
-        mcl_badge = ' <span style="color:#E53E3E;font-weight:700;font-size:12px;">Above MCL</span>' if r["above_mcl"] else ""
+        mcl_badge = f' <span style="color:#E53E3E;font-weight:700;font-size:12px;">{ABOVE_LIMIT_LABEL}</span>' if r["above_mcl"] else ""
         doc_link = f'<a href="{r["source_doc_url"]}" style="color:#2B6CB0;text-decoration:none;">View report</a>' if r["source_doc_url"] else "\u2014"
 
         # Retest indicator
@@ -304,7 +325,7 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
 
   <div style="background:#1A3A5C;padding:16px 20px;border-radius:8px 8px 0 0;">
     <h1 style="color:#FFFFFF;font-size:18px;margin:0;">
-      <a href="{settings.base_url}" style="color:#FFFFFF;text-decoration:none;">ACKuifer</a>
+      <a href="{_digest_link(settings.base_url)}" style="color:#FFFFFF;text-decoration:none;">ACKuifer</a>
     </h1>
   </div>
 
@@ -321,11 +342,11 @@ def _build_digest_html(neighborhood: str, rows: list, unsubscribe_url: str, mana
 
     <div style="margin-top:24px;padding-top:16px;border-top:1px solid #EDF2F7;">
       <p style="font-size:13px;color:#718096;margin:0;">
-        <a href="{settings.base_url}/map" style="color:#2B6CB0;text-decoration:none;">View map</a> &middot;
-        <a href="{manage_url}" style="color:#2B6CB0;text-decoration:none;">Manage subscriptions</a> &middot;
-        <a href="{unsubscribe_url}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
+        <a href="{_digest_link(settings.base_url + "/map")}" style="color:#2B6CB0;text-decoration:none;">View map</a> &middot;
+        <a href="{_digest_link(manage_url)}" style="color:#2B6CB0;text-decoration:none;">Manage subscriptions</a> &middot;
+        <a href="{_digest_link(unsubscribe_url)}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
       </p>
-      {_footer_note_html()}
+      {_footer_note_html(_digest_link)}
     </div>
   </div>
 
@@ -382,13 +403,21 @@ def _aware_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def subscription_cutoff(user, neighborhood: str) -> Optional[datetime]:
-    """When this user subscribed to this neighborhood (latest, if duplicated)."""
+    """When this user's alerts for this neighborhood began: the later of subscribing
+    (latest, if duplicated) and confirming.
+
+    D-16: counting from confirmation means a sign-up confirmed long after it was made
+    (an old link, or a retry) doesn't get every result found in between.
+    """
     times = [
         _aware_utc(s.created_at)
         for s in (user.subscriptions or [])
         if s.neighborhood == neighborhood and s.created_at is not None
     ]
-    return max(times) if times else None
+    if not times:
+        return None
+    confirmed = _aware_utc(getattr(user, "confirmed_at", None))
+    return max(times + [confirmed]) if confirmed else max(times)
 
 
 def is_new_for_subscriber(user, neighborhood: str, discovered_at: Optional[datetime]) -> bool:
@@ -607,6 +636,97 @@ def send_confirmation_email(user: User, db: Session) -> bool:
         return False
 
 
+def send_manage_link_email(user: User, db: Session, requested=None) -> bool:
+    """D-16: an already-confirmed address was entered on the sign-up form again.
+
+    Nothing about the subscription changes (anyone can type any address); the
+    subscriber gets a fresh manage link instead. If the form asked for neighborhoods
+    the address doesn't have, the link carries them: the manage page shows them
+    checked, and nothing is saved until Save. Returns True if sent.
+    """
+    if not settings.resend_api_key:
+        logger.warning("RESEND_API_KEY not configured — skipping manage-link email")
+        return False
+
+    resend.api_key = settings.resend_api_key
+
+    from app.notifications.tokens import generate_manage_token, generate_unsubscribe_token
+
+    from app.notifications.names import join_names
+
+    hood_names = [s.neighborhood for s in user.subscriptions]
+    hood_list = ", ".join(hood_names) if hood_names else "your neighborhoods"
+    new = [h for h in dict.fromkeys(requested or []) if h not in hood_names]
+    manage_url = f"{settings.base_url}/manage?token={generate_manage_token(str(user.id), add=new)}"
+    unsubscribe_url = f"{settings.base_url}/unsubscribe?token={generate_unsubscribe_token(str(user.id))}"
+    if new:
+        new_list = html_escape(join_names(new))
+        current_list = html_escape(join_names(hood_names) or "no neighborhoods")
+        intro = f"""Someone, most likely you, asked to add <strong>{new_list}</strong> to the ACKuifer alerts for this address. You're currently receiving alerts for <strong>{current_list}</strong>."""
+        action = f"""To add {new_list}, tap the button below. {current_list} and {new_list} will both be checked. Review them and tap Save."""
+        button = "Review my alerts"
+        subject = f"Add {join_names(new)} to your ACKuifer alerts"
+        heading = f"Add {new_list} to your alerts"
+    else:
+        intro = f"""Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving PFAS alerts for <strong>{html_escape(hood_list)}</strong>, and they'll continue as before."""
+        action = "To change your neighborhoods or stop alerts, use the button below. The link works for 7 days."
+        button = "Manage my alerts"
+        subject = "Manage your ACKuifer alerts"
+        heading = "You're already subscribed"
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#F7FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<div style="max-width:640px;margin:0 auto;padding:20px;">
+
+  <div style="background:#1A3A5C;padding:16px 20px;border-radius:8px 8px 0 0;">
+    <h1 style="color:#FFFFFF;font-size:18px;margin:0;">
+      <a href="{settings.base_url}" style="color:#FFFFFF;text-decoration:none;">ACKuifer</a>
+    </h1>
+  </div>
+
+  <div style="background:#FFFFFF;padding:20px 20px 24px 20px;border-radius:0 0 8px 8px;border:1px solid #E2E8F0;border-top:none;">
+    <h2 style="color:#1A3A5C;font-size:18px;margin:0 0 12px 0;">{heading}</h2>
+    <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 8px 0;">
+      {intro}
+    </p>
+    <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 16px 0;">
+      {action}
+    </p>
+
+    <div style="text-align:center;margin:24px 0;">
+      <a href="{manage_url}" style="display:inline-block;background:#2B6CB0;color:#FFFFFF;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">
+        {button}
+      </a>
+    </div>
+
+    <div style="margin-top:24px;padding-top:16px;border-top:1px solid #EDF2F7;">
+      <p style="font-size:13px;color:#718096;margin:0;">
+        If you didn't sign up, no action is needed. To stop all alerts: <a href="{unsubscribe_url}" style="color:#2B6CB0;text-decoration:none;">Unsubscribe</a>
+      </p>
+      {_footer_note_html()}
+    </div>
+  </div>
+
+</div>
+</body>
+</html>"""
+
+    try:
+        resend.Emails.send({
+            "from": settings.email_from,
+            "to": [user.email],
+            "subject": subject,
+            "html": html,
+        })
+        logger.info("Manage-link email sent (sign-up form, already confirmed)")
+        return True
+    except Exception:
+        logger.exception("Failed to send manage-link email")
+        return False
+
+
 def send_reconfirmation_email(user: User, db: Session) -> bool:
     """Send an inactivity re-confirmation email.
 
@@ -736,4 +856,74 @@ def send_held_reports_alert(held: list) -> bool:
         return True
     except Exception:
         logger.exception("Failed to send held-report alert")
+        return False
+
+
+def send_massdep_date_alert(skipped: list) -> bool:
+    """Tell the operator about MassDEP samples not stored because of an impossible date.
+
+    skipped: (document URL, sample location, reason). MassDEP has no hand-entry
+    queue: check the PDF and correct by hand if the sample is real.
+    """
+    if not settings.resend_api_key or not settings.operator_email:
+        logger.warning("Cannot send MassDEP date alert — missing RESEND_API_KEY or OPERATOR_EMAIL")
+        return False
+
+    resend.api_key = settings.resend_api_key
+    rows = "".join(
+        f'<li>{html_escape(location)}: {html_escape(reason)} '
+        f'(<a href="{html_escape(url.split("#")[0])}">PDF</a>)</li>'
+        for url, location, reason in skipped
+    )
+    html = (
+        f"<p>{len(skipped)} MassDEP sample(s) were not published because the sample date "
+        f"can't be right (in the future, or before {EARLIEST_PLAUSIBLE_SAMPLE_DATE:%b %-d, %Y}).</p>"
+        f"<ul>{rows}</ul>"
+        "<p>Check each PDF; a real sample with a mistyped date needs a hand correction.</p>"
+    )
+    try:
+        resend.Emails.send({
+            "from": settings.email_from,
+            "to": [settings.operator_email],
+            "subject": f"ACKuifer: {len(skipped)} MassDEP sample(s) skipped for an impossible date",
+            "html": html,
+        })
+        return True
+    except Exception:
+        logger.exception("Failed to send MassDEP date alert")
+        return False
+
+
+def send_feedback_email(topic_label: str, message: str, page: Optional[str], email: Optional[str],
+                        feedback_id: int) -> bool:
+    """F-1: one feedback submission to the operator. The topic leads the subject, for triage.
+
+    Reply-To is the sender's address when they gave one, so a reply goes straight back.
+    """
+    if not settings.resend_api_key or not settings.operator_email:
+        logger.warning("Cannot send feedback email — missing RESEND_API_KEY or OPERATOR_EMAIL")
+        return False
+
+    resend.api_key = settings.resend_api_key
+    body = html_escape(message).replace("\n", "<br>")
+    html = (
+        f"<p><strong>{html_escape(topic_label)}</strong></p>"
+        f"<p>{body}</p>"
+        f"<p style=\"color:#718096;\">Sent from: {html_escape(page or 'unknown page')}<br>"
+        f"Email: {html_escape(email) if email else 'not given'}</p>"
+        f'<p><a href="{settings.base_url}/admin#feedback">Feedback in the admin dashboard</a> (#{feedback_id})</p>'
+    )
+    msg = {
+        "from": settings.email_from,
+        "to": [settings.operator_email],
+        "subject": f"ACKuifer feedback: {topic_label}",
+        "html": html,
+    }
+    if email:
+        msg["reply_to"] = email
+    try:
+        resend.Emails.send(msg)
+        return True
+    except Exception:
+        logger.exception("Failed to send feedback email")
         return False

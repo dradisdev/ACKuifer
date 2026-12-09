@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ACKuifer — Sign Up for Alerts</title>
+  <title>ACKuifer{{ title_suffix }} — Sign Up for Alerts</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -34,7 +34,15 @@
     .form-group input:focus, .form-group select:focus {
       border-color: #3182ce; box-shadow: 0 0 0 2px rgba(49,130,206,0.2);
     }
-    .form-group select[multiple] { height: auto; min-height: 160px; }
+    .hood-group { border: none; padding: 0; margin-left: 0; margin-right: 0; }
+    .hood-group legend { font-weight: 600; color: #4a5568; font-size: 0.9rem; margin-bottom: 0.3rem; padding: 0; }
+    .hood-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.15rem 0.75rem; }
+    .form-group label.hood-option {
+      display: flex; align-items: center; gap: 0.5rem; font-weight: 400; color: #2d3748;
+      font-size: 0.95rem; margin: 0; padding: 0.45rem 0; cursor: pointer;
+    }
+    .form-group .hood-option input { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; margin: 0; }
+    #hood-help.missing { color: #C53030; font-weight: 600; }
     .form-group .help { font-size: 0.8rem; color: #718096; margin-top: 0.3rem; }
     .error-msg {
       background: #FFF5F5; border: 1px solid #FED7D7; color: #C53030;
@@ -59,6 +67,7 @@
       .container { padding: 1.5rem 1rem; }
     }
   </style>
+{% include "_analytics.html" %}
 </head>
 <body>
   <div class="topbar">
@@ -81,7 +90,7 @@
     <div class="water-warning">
       <strong>Private well owners:</strong> ACKuifer monitors the Town of Nantucket Well Testing
       Program and the MassDEP Source Discovery Program. If you are on municipal water
-      (Wannacomet Water), these results may not apply to you. If you have a private well, continue below.
+      (Wannacomet Water), these results may not apply to you.
     </div>
 
     <form method="post" action="/signup">
@@ -98,36 +107,42 @@
       </div>
       -->
 
-      <div class="form-group">
-        <label for="neighborhoods">Neighborhoods</label>
-        <select id="neighborhoods" name="neighborhoods" multiple required>
+      {# A checkbox list, not a multi-select: most visitors are on phones. #}
+      <fieldset class="form-group hood-group">
+        <legend>Neighborhoods</legend>
+        <div class="hood-list">
           {% for hood in neighborhoods %}
-          <option value="{{ hood }}" {% if pre_neighborhood and hood == pre_neighborhood %}selected{% endif %}>{{ hood }}</option>
+          <label class="hood-option"><input type="checkbox" name="neighborhoods" value="{{ hood }}" {% if pre_neighborhood and hood == pre_neighborhood %}checked{% endif %}> {{ hood }}</label>
           {% endfor %}
-        </select>
-        <p class="help">Hold Ctrl/Cmd to select multiple neighborhoods.</p>
-      </div>
+        </div>
+        <p class="help" id="hood-help">Choose one or more.</p>
+      </fieldset>
 
       <button type="submit" class="btn-primary">Sign up</button>
     </form>
 
     <footer>
-      Your email is never shared. <a href="/pfas-info" style="color:#4a5568;">Learn about PFAS</a> &middot; <a href="{{ privacy_path }}" style="color:#4a5568;">Privacy</a>
+      Your email is never shared. <a href="/pfas-info" style="color:#4a5568;">Learn about PFAS</a> &middot; <a href="{{ privacy_path }}" style="color:#4a5568;">Privacy</a> &middot; <a href="{{ terms_path }}" style="color:#4a5568;">Terms</a>
     </footer>
   </div>
 <script>
   (function() {
-    const params = new URLSearchParams(window.location.search);
-    const nb = params.get('neighborhood');
-    if (!nb) return;
-    const sel = document.getElementById('neighborhoods');
-    if (!sel) return;
-    Array.from(sel.options).forEach(opt => {
-      if (opt.value === nb) {
-        opt.selected = true;
-        sel.scrollTop = opt.offsetTop - sel.offsetTop;
-      }
+    const boxes = Array.from(document.querySelectorAll('input[name="neighborhoods"]'));
+    // ?neighborhood=<name> (from the map) checks that neighborhood.
+    const nb = new URLSearchParams(window.location.search).get('neighborhood');
+    boxes.forEach(b => { if (nb && b.value === nb) b.checked = true; });
+    // At least one neighborhood, checked here so the typed email isn't lost.
+    const help = document.getElementById('hood-help');
+    document.querySelector('form[action="/signup"]').addEventListener('submit', e => {
+      if (boxes.some(b => b.checked)) return;
+      e.preventDefault();
+      help.textContent = 'Please choose at least one neighborhood.';
+      help.classList.add('missing');
+      boxes[0].focus();
     });
+    boxes.forEach(b => b.addEventListener('change', () => {
+      help.textContent = 'Choose one or more.'; help.classList.remove('missing');
+    }));
   })();
 </script>
 </body>

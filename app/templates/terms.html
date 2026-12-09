@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ACKuifer{{ title_suffix }} — Terms of Use</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1a1a1a; background: #f8f9fa; line-height: 1.6;
+    }
+    .topbar { padding: 0.6rem 1rem; background: #1a3a5c; color: #fff; }
+    .topbar h1 { font-size: 1.1rem; font-weight: 700; }
+    .topbar h1 a { color: #fff; text-decoration: none; }
+    .container { max-width: 640px; margin: 0 auto; padding: 2rem 1.5rem; }
+    h2 { font-size: 1.5rem; color: #1a3a5c; margin-bottom: 0.5rem; }
+    .intro { color: #4a5568; font-size: 0.95rem; margin-bottom: 2rem; }
+    .section { margin-bottom: 1.8rem; }
+    .section h3 {
+      font-size: 1.1rem; color: #1a3a5c; margin-bottom: 0.6rem;
+      padding-bottom: 0.4rem; border-bottom: 2px solid #e2e8f0;
+    }
+    .section p, .section li { font-size: 0.95rem; color: #2d3748; }
+    .section p + p, .section p + ul { margin-top: 0.6rem; }
+    .section ul { padding-left: 1.2rem; }
+    .section li { margin-bottom: 0.3rem; }
+    a { color: #2b6cb0; }
+    .updated { color: #718096; font-size: 0.85rem; }
+    footer {
+      text-align: center; margin-top: 2.5rem; padding-top: 1rem;
+      border-top: 1px solid #e2e8f0; color: #718096; font-size: 0.8rem;
+    }
+    footer a { color: #4a5568; }
+    @media (max-width: 480px) { .container { padding: 1.5rem 1rem; } }
+  </style>
+{% include "_analytics.html" %}
+</head>
+<body>
+  <div class="topbar">
+    <h1><a href="/">ACKuifer</a></h1>
+  </div>
+
+  <div class="container">
+    <h2>Terms of Use</h2>
+    <p class="intro">
+      Welcome to ACKuifer. By using this site, you agree to these terms. If you don't agree,
+      please don't use the site.
+    </p>
+
+    <div class="section" id="{{ about_data_id }}">
+      <h3>About the data on ACKuifer</h3>
+      <p>
+        The test results on ACKuifer come from public records published by the Town of Nantucket
+        Board of Health and the Massachusetts Department of Environmental Protection (MassDEP).
+        We show each result on the map at or near the place it was sampled, labeled by street name,
+        and we report results as they appear in those records, grouped by their PFAS6 total:
+        Non-detect (nothing above the lab's reporting limits), Detect (up to 20 parts per trillion,
+        the Massachusetts standard), High (above 20) and Hazard (90 or more, MassDEP's imminent
+        hazard level). ACKuifer does not conduct any testing. We exist entirely to make it easier
+        for people on Nantucket to access and make sense of public data.
+      </p>
+      <p>
+        If you believe a result is shown incorrectly, or you have a concern about how information
+        related to your property appears, please contact us through our
+        <a href="{{ feedback_path }}?topic=result">feedback form</a>. We read every message and
+        will correct any errors we find.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>No warranty</h3>
+      <p>
+        ACKuifer is provided "as is" and "as available." Its information comes from public records
+        and may be incomplete, out of date or contain errors, including errors made in gathering or
+        displaying it. We make no promises about its accuracy, completeness or timeliness.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>Not professional advice</h3>
+      <p>
+        ACKuifer is for general information only. It is not medical, legal, real estate or
+        environmental advice. For decisions about your water, health or property, consult the
+        Nantucket Board of Health, MassDEP, a certified laboratory or another qualified professional.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>How you may use ACKuifer</h3>
+      <p>You may use ACKuifer for your own personal, non-commercial purposes. You agree not to:</p>
+      <ul>
+        <li>use the site, or the records it links to, to contact, solicit, market or advertise to
+          property owners or residents, including offering products or services such as water
+          treatment, testing or real estate services;</li>
+        <li>use information from the site to harass, threaten or target any person or property;</li>
+        <li>collect or compile information from the site in bulk, by automated means or otherwise,
+          or build lists of properties, owners or contact details;</li>
+        <li>republish personal information found in linked records;</li>
+        <li>interfere with the site's operation.</li>
+      </ul>
+    </div>
+
+    <div class="section">
+      <h3>Linked records and other websites</h3>
+      <p>
+        ACKuifer links to records published by the Town of Nantucket and MassDEP. These records are
+        public, but they may include personal information, and we ask that you respect the privacy
+        of the people named in them. We aren't responsible for the content of other websites.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>Limitation of liability</h3>
+      <p>
+        To the fullest extent permitted by law, ACKuifer and the people behind it are not liable for
+        any loss or damage arising from your use of the site or your reliance on its information.
+        You agree to hold ACKuifer harmless from any claim arising from your misuse of the site.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>Changes to these terms</h3>
+      <p>
+        We may update these terms from time to time. The date below shows when they last changed,
+        and continuing to use the site means you accept the current version.
+      </p>
+    </div>
+
+    <div class="section">
+      <h3>Governing law</h3>
+      <p>These terms are governed by the laws of the Commonwealth of Massachusetts.</p>
+    </div>
+
+    <div class="section">
+      <h3>Questions</h3>
+      <p>Contact us through our <a href="{{ feedback_path }}">feedback form</a>.</p>
+    </div>
+
+    <p class="updated">Last updated {{ last_updated }}.</p>
+
+    <footer>
+      ACKuifer is independently operated and is not affiliated with the Town of Nantucket.
+      <a href="{{ privacy_path }}">Privacy</a>
+    </footer>
+  </div>
+</body>
+</html>

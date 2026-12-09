@@ -53,3 +53,27 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Resume: see "Resume here" under F-3 in FINISH_PLAN.md
 - 2026-11-28 — F-3: privacy page with the approved text, linked from every public page and every email footer; map search now keeps typed addresses out of URLs and logs (links carry only the neighborhood), and reload/Back work in Safari
   Verified on staging; awaiting promotion to main (operator holding)
+- 2026-11-29 — A-1: Plausible analytics on public pages (production only), with events for sign-up steps, unsubscribes, 404s and report clicks, neighborhood-level page views, UTM tags on digest links and a real 404 page; subscriber tokens and searched addresses are never sent
+  Verified on staging; awaiting the second promotion, then the production check
+- 2026-11-29 — F-5: a click on a results-table row now moves the map once, however many times filters were changed
+  Verified on staging; goes out with the second promotion
+- 2026-11-29 — D-11: paused — not started on a branch; MassDEP geocode backlog analysed read-only (flagged rows are unplaced and not public), and the /admin Keep button that would have published them at a stand-in point was removed
+  Resume: see "Resume here" under D-11 in FINISH_PLAN.md
+- 2026-11-30 — D-11: MassDEP results re-checked against the lab's own reports: totals now follow the lab (trace-only results show as Non-detect with a note, lab estimates are marked), duplicate and field-blank entries are hidden, missed addresses are placed by neighborhood-safe rules, and the scraper reads the lab pages directly
+  Verified on staging (restore rehearsed); production needs migration 006 and the correction at the second promotion
+- 2026-11-30 — D-12: MassDEP lab samples missing from the database are added by the D-11 rules (placed only when the neighborhood is certain, otherwise queued for review), the 2023 hidden results are corrected to the lab's values and shown, and Board of Health reports were checked for lab-estimate flags (none found)
+  Verified on staging (restore rehearsed); production run follows D-11's correction at the second promotion
+- 2026-11-30 — D-10: paused — production runbooks for Dec 7, the second promotion and launch written and reviewed; guard pre-flight updated for the new scripts; waiting on the Dec 1 crawl to re-check what it adds
+  Resume: see "Resume here" under D-10 in FINISH_PLAN.md
+- 2026-12-02 — D-13: paused — search discovery, per-report time limit and held-alert log lines on staging; staging backlog run and reconciliation passed, close-out and PRD update next
+  Resume: see "Resume here" under D-13 in FINISH_PLAN.md
+- 2026-12-07 — D-3: paused — first promotion done (D-10 corrections applied and checked on production); production catch-up run started from a one-time cron schedule and is running
+  Resume: see "Resume here" under D-3 in FINISH_PLAN.md
+- 2026-12-08 — D-3: the production catch-up finished cleanly and every report in the folders the crawler walks is now in the database; the crawler is back on its normal schedule and the three reports it couldn't read were entered by hand
+  Verified on production (read-only checks of the run, held-report alert, reconciliation, street names and dates); two older stuck reports join the hand-entry queue
+- 2026-12-08 — D-10: lab-certified totals confirmed on production for every report the catch-up added, and the held-report alert worked end to end
+  Verified on production; runbooks for the second promotion and launch updated for how the crawler's cron service starts runs
+- 2026-12-08: D-3. Published an older hand-entered well report as the lab reported it: PFAS6 1.9 ng/L, Detect, below the state limit. The field blank read nearly the same (PFOS 1.8, PFOA 0.78 J, PFHxS 1.4 J), and the lab noted "Sample ID's on Eurofins labels are smudged and unreadable."
+  Decision: publish the lab's certified data as reported, without adjusting or withholding it. No trace note, since that note applies only to Non-detect totals.
+- 2026-12-09 — D-16: a confirmed subscriber who asks for a new neighborhood gets an "Add" email whose link pre-checks it, and saving keeps the start dates of the neighborhoods they already had
+  Verified on staging (sign-up again, email, manage page, read-only database check); production's MassDEP correction numbers re-checked read-only, unchanged since Dec 3, ready for the second promotion

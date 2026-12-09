@@ -61,8 +61,10 @@ def send_held_alert(db) -> int:
     """
     from app.notifications.email import send_held_reports_alert
 
-    new = [row for row in _held_rows(db) if not _details(row).get("alerted")]
+    held = _held_rows(db)
+    new = [row for row in held if not _details(row).get("alerted")]
     if not new:
+        logger.info("Held-report alert: nothing new to send (%d held, all already announced)", len(held))
         return 0
     if not send_held_reports_alert([(row.doc_key, _details(row).get("reason", "")) for row in new]):
         logger.error("Held-report alert was not sent; will retry next run")
@@ -70,6 +72,7 @@ def send_held_alert(db) -> int:
     for row in new:
         row.error_message = json.dumps({**_details(row), "alerted": True})
     db.commit()
+    logger.info("Held-report alert sent for %d report(s) (%d held in all)", len(new), len(held))
     return len(new)
 
 
@@ -142,9 +145,12 @@ def publish_held(db, doc_id: str, total: float, sample_date, street_name, trace:
     return True
 
 
-def dismiss_held(db, doc_id: str) -> None:
+def dismiss_held(db, doc_id: str) -> bool:
+    """Take a held report out of the queue unpublished. False if it isn't held."""
     row = db.query(SeenDocument).filter_by(doc_key=doc_id, parse_status=PARSE_STATUS_HELD).first()
-    if row:
-        row.parse_status = PARSE_STATUS_DISMISSED
-        db.commit()
-        logger.info("Held report %s dismissed", doc_id)
+    if row is None:
+        return False
+    row.parse_status = PARSE_STATUS_DISMISSED
+    db.commit()
+    logger.info("Held report %s dismissed", doc_id)
+    return True
