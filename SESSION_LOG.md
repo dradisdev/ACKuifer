@@ -77,3 +77,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Decision: publish the lab's certified data as reported, without adjusting or withholding it. No trace note, since that note applies only to Non-detect totals.
 - 2026-12-09 — D-16: a confirmed subscriber who asks for a new neighborhood gets an "Add" email whose link pre-checks it, and saving keeps the start dates of the neighborhoods they already had
   Verified on staging (sign-up again, email, manage page, read-only database check); production's MassDEP correction numbers re-checked read-only, unchanged since Dec 3, ready for the second promotion
+- 2026-12-09 — D-13: paused — second promotion live with the MassDEP corrections applied; the report backlog run and an address-search fix are still to do
+  Resume: see "Resume here" under D-13 in FINISH_PLAN.md
