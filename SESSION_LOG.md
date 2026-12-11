@@ -81,3 +81,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Resume: see "Resume here" under D-13 in FINISH_PLAN.md
 - 2026-12-10 — D-13: production's backlog run found every PFAS report on the portal: 185 new reports, 123 published, 62 held for hand entry
   Verified read-only: reconciliation shows none missing, every held report announced, and no impossible dates or house numbers on the public map
+- 2026-12-11 — Search fix and copy: on production, address search finds a street typed with or without an apostrophe, sign-up and feedback accept email addresses with an apostrophe, the search box has a clear button, and the homepage and sign-up page note that homes on Town water aren't shown
+  Verified on staging and production (live searches, the feedback form, the clear button on a phone); alerts are now called "ACKuifer Alerts" on the site and in its emails
