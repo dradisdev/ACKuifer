@@ -79,3 +79,5 @@ This file is public: no hosts, IPs, credentials, or house numbers.
   Verified on staging (sign-up again, email, manage page, read-only database check); production's MassDEP correction numbers re-checked read-only, unchanged since Dec 3, ready for the second promotion
 - 2026-12-09 — D-13: paused — second promotion live with the MassDEP corrections applied; the report backlog run and an address-search fix are still to do
   Resume: see "Resume here" under D-13 in FINISH_PLAN.md
+- 2026-12-10 — D-13: production's backlog run found every PFAS report on the portal: 185 new reports, 123 published, 62 held for hand entry
+  Verified read-only: reconciliation shows none missing, every held report announced, and no impossible dates or house numbers on the public map
