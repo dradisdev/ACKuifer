@@ -55,7 +55,7 @@ h = flat(home)
 check("homepage intro: new text",
       '<p class="intro">ACKuifer helps Nantucket see where PFAS has been detected in well water across the island. '
       'Nantucket is a "Sole Source Aquifer," which means all of the island\'s drinking water comes from the same '
-      'precious source beneath the island\'s sandy soil. Using public data, our goal is to help the island better '
+      'precious source beneath its sandy soil. Using public data, our goal is to help the island better '
       'understand and adapt to the presence of these "forever chemicals."</p>' in h)
 check("homepage note in its own smaller paragraph",
       '<p class="intro-note">Note: Properties served by Town water (Nantucket Water Department or \'Sconset Water) '
