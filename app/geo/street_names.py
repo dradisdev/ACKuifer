@@ -136,7 +136,53 @@ def apply_search_corrections(query: str) -> str:
     """
     for wrong, right in STREET_NAME_CORRECTIONS.items():
         query = re.sub(rf"(?<![\w/]){re.escape(wrong)}(?=\s*(?:,|$))", right, query, flags=re.I)
-    return query
+    return match_town_street(query)
+
+
+_APOSTROPHES = re.compile(r"['‘’ʼ`]")
+
+
+def _street_key(name: str) -> str:
+    """Case, spacing and apostrophes (straight or curly) don't tell streets apart."""
+    return " ".join(_APOSTROPHES.sub("", name).lower().split())
+
+
+_town_keys: Optional[dict] = None
+
+
+def _town_street_keys() -> dict:
+    """{street key: Town spelling}; a key shared by two streets is left out (never merge)."""
+    global _town_keys
+    if _town_keys is None:
+        from app.geo.parcel_lookup import town_street_names  # lazy: loads the parcel data
+        keys: dict = {}
+        for name in town_street_names():
+            k = _street_key(name)
+            keys[k] = None if k in keys else name
+        _town_keys = {k: v for k, v in keys.items() if v}
+    return _town_keys
+
+
+def match_town_street(query: str) -> str:
+    """Search only: use the Town list's spelling of a typed street, ignoring apostrophes.
+
+    The geocoder matches only the spelling OpenStreetMap stores ("Toms Way",
+    "Anne's Lane"), and the Town list (data/parcel_streets.json) comes from the same
+    data. So "10 Tom's Way, Nantucket" -> "10 Toms Way, Nantucket" and "Annes Lane"
+    -> "Anne's Lane". The house number and anything after the street are kept; a
+    street not on the list is left as typed.
+    """
+    head, sep, rest = query.partition(",")
+    town = _TRAILING_TOWN.search(head)
+    tail = head[town.start():] if town else ""
+    head = head[: town.start()] if town else head
+    number = _HOUSE_NUMBER.match(head.strip())
+    lead = number.group(0) if number else ""
+    street = head.strip()[len(lead):]
+    spelled = _town_street_keys().get(_street_key(street)) if street else None
+    if not spelled or spelled == street:
+        return query
+    return f"{lead}{spelled}{tail}{sep}{rest}"
 
 
 # F-7: the well (Board of Health) or sample point (MassDEP) a result came from, for
