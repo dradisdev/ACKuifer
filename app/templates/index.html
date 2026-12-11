@@ -17,13 +17,16 @@
     .container { max-width: 640px; margin: 0 auto; padding: 1.5rem 1rem; }
     .hero h1 { font-size: 2rem; line-height: 1.1; color: #1a3a5c; letter-spacing: 0.01em; }
     .hero .sub { font-size: 1.1rem; font-weight: 600; color: #2d3748; margin: 0.3rem 0 0.8rem; line-height: 1.3; }
-    .hero .intro { color: #4a5568; font-size: 0.95rem; margin-bottom: 1rem; }
+    .hero .intro { color: #4a5568; font-size: 0.95rem; margin-bottom: 0.5rem; }
+    .hero .intro-note { color: #718096; font-size: 0.8rem; margin-bottom: 1rem; }
+    .search .search-box { flex: 1; }
+    .search .search-box input { flex: 1; }
     .search { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
     .search input {
       flex: 1; min-width: 0; font-size: 16px; /* 16px stops iOS zooming in on focus */
       padding: 0.7rem 0.8rem; border: 1px solid #cbd5e0; border-radius: 6px; background: #fff;
     }
-    .search button {
+    .search > button {
       padding: 0 1.1rem; font-size: 1rem; font-weight: 600; color: #fff;
       background: #1a3a5c; border: none; border-radius: 6px; cursor: pointer;
     }
@@ -78,14 +81,20 @@
     <div class="hero">
       <h1>ACKuifer</h1>
       <p class="sub">Mapping PFAS on Nantucket</p>
-      <p class="intro">All of Nantucket's drinking water comes from one sole source aquifer, so the presence of
-        PFAS anywhere on the island matters to all of us. ACKuifer helps residents see where PFAS have
-        been found in well water across the island.</p>
+      <p class="intro">ACKuifer helps Nantucket see where PFAS has been detected in well water across the
+        island. Nantucket is a "Sole Source Aquifer," which means all of the island's drinking water comes
+        from the same precious source beneath the island's sandy soil. Using public data, our goal is to help
+        the island better understand and adapt to the presence of these "forever chemicals."</p>
+      <p class="intro-note">Note: Properties served by Town water (Nantucket Water Department or 'Sconset
+        Water) are not displayed on this map.</p>
     </div>
 
     {# Same search as /map: POST /search, so the address never enters a URL or a log (F-3). #}
     <form class="search" method="post" action="/search">
-      <input type="text" name="address" placeholder="Search an address" aria-label="Address" autocomplete="street-address">
+      <span class="search-box">
+        <input type="text" name="address" placeholder="Search an address" aria-label="Address" autocomplete="street-address">
+        <button type="button" class="search-clear" aria-label="Clear address" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 7l6 6M13 7l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      </span>
       <button type="submit">Go</button>
     </form>
 
@@ -226,5 +235,6 @@
   link.addEventListener('click', e => { if (e.detail) aim(e); });
 })();
 </script>
+{% include "_search_clear.html" %}
 </body>
 </html>

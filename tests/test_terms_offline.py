@@ -88,7 +88,7 @@ for name, html in (("terms", page), ("privacy", privacy)):
 
 # 3. Every public page links to the terms page; admin pages and emails
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "terms.html",
-              "search_handoff.html", "_analytics.html", "_feedback_banner.html"}
+              "search_handoff.html", "_analytics.html", "_feedback_banner.html", "_search_clear.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
 check("found the 11 public templates (F-1 adds feedback.html)", len(public) == 11, public)
 link = f'href="{TERMS_PATH}"'
