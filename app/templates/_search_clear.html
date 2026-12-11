@@ -1,0 +1,35 @@
+{# Clear (⊗) button inside the address search box (homepage and map).
+   Shows only when the box has text; tapping it empties the box and puts the cursor back.
+   Nothing else changes: no search runs, and the map and results stay as they are.
+   Markup: <span class="search-box"><input ...><button type="button" class="search-clear" ...></span> #}
+<style>
+  .search-box { position: relative; display: flex; align-items: center; min-width: 0; }
+  .search-box input { padding-right: 2.6rem !important; }
+  .search-clear {
+    position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+    width: 40px; height: 40px; padding: 0; margin: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: none; border: none; cursor: pointer; color: #718096;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .search-clear[hidden] { display: none; }
+  .search-clear:hover, .search-clear:focus-visible { color: #1a3a5c; }
+  .search-clear svg { width: 20px; height: 20px; display: block; }
+</style>
+<script>
+(function () {
+  document.querySelectorAll('.search-clear').forEach(function (btn) {
+    var box = btn.parentElement.querySelector('input');
+    if (!box) return;
+    function sync() { btn.hidden = !box.value; }
+    box.addEventListener('input', sync);
+    window.addEventListener('pageshow', sync);  // back button / autofill restores the text
+    btn.addEventListener('click', function () {
+      box.value = '';
+      sync();
+      box.focus();
+    });
+    sync();
+  });
+})();
+</script>

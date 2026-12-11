@@ -56,7 +56,8 @@ templates.env.globals["feedback_path"] = FEEDBACK_PATH
 analytics.register(templates)
 environment.register(templates)
 
-_EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
+# An apostrophe is valid before the @ (o'brien@...); sign-up and feedback both use this.
+_EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+'\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 
 
 def _validate_email(email: str) -> bool:

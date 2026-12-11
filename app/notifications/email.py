@@ -370,7 +370,7 @@ def _build_reconfirmation_html(user_email: str, reconfirm_url: str, unsubscribe_
   </div>
 
   <div style="background:#FFFFFF;padding:20px 20px 24px 20px;border-radius:0 0 8px 8px;border:1px solid #E2E8F0;border-top:none;">
-    <h2 style="color:#1A3A5C;font-size:18px;margin:0 0 12px 0;">Still want PFAS alerts?</h2>
+    <h2 style="color:#1A3A5C;font-size:18px;margin:0 0 12px 0;">Still want ACKuifer Alerts?</h2>
     <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 16px 0;">
       It's been a while since you've interacted with your ACKuifer alerts.
       To keep your subscription active, please confirm below. If we don't
@@ -597,7 +597,7 @@ def send_confirmation_email(user: User, db: Session) -> bool:
   <div style="background:#FFFFFF;padding:20px 20px 24px 20px;border-radius:0 0 8px 8px;border:1px solid #E2E8F0;border-top:none;">
     <h2 style="color:#1A3A5C;font-size:18px;margin:0 0 12px 0;">Confirm your subscription</h2>
     <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 8px 0;">
-      You signed up for PFAS well test alerts in <strong>{hood_list}</strong>.
+      You signed up for ACKuifer Alerts in <strong>{hood_list}</strong>.
     </p>
     <p style="color:#4A5568;font-size:14px;line-height:1.6;margin:0 0 16px 0;">
       Click the button below to confirm your email and activate your alerts.
@@ -668,7 +668,7 @@ def send_manage_link_email(user: User, db: Session, requested=None) -> bool:
         subject = f"Add {join_names(new)} to your ACKuifer alerts"
         heading = f"Add {new_list} to your alerts"
     else:
-        intro = f"""Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving PFAS alerts for <strong>{html_escape(hood_list)}</strong>, and they'll continue as before."""
+        intro = f"""Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving ACKuifer Alerts for <strong>{html_escape(hood_list)}</strong>, and they'll continue as before."""
         action = "To change your neighborhoods or stop alerts, use the button below. The link works for 7 days."
         button = "Manage my alerts"
         subject = "Manage your ACKuifer alerts"
