@@ -70,7 +70,7 @@ check("privacy page shows the last-updated date", PRIVACY_LAST_UPDATED in page)
 # 2. Every public page links to it. New templates count as public unless listed here.
 # search_handoff.html is never seen: it replaces itself with the map at once.
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "privacy.html",
-              "search_handoff.html", "_analytics.html", "_feedback_banner.html"}
+              "search_handoff.html", "_analytics.html", "_feedback_banner.html", "_search_clear.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
 check("found the 11 public templates (F-1 adds feedback.html)", len(public) == 11, public)
 link = f'href="{PRIVACY_PATH}"'

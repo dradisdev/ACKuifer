@@ -51,7 +51,8 @@ def environment(name):
 
 
 NOT_PUBLIC = {"admin.html", "admin_login.html", "admin_held_confirm.html", "index-old.html", "search_handoff.html",
-              "_analytics.html", "_feedback_banner.html"}
+              "_analytics.html", "_feedback_banner.html",
+              "_search_clear.html"}
 public = sorted(p.name for p in (ROOT / "app/templates").glob("*.html") if p.name not in NOT_PUBLIC)
 check("found the 12 public pages", len(public) == 12, public)
 ENVS = (map_router.templates, signup_router.templates, main.templates)
