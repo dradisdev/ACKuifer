@@ -90,7 +90,7 @@ check("every resource is https", all(r["url"].startswith("https://") for r in AB
 check("airport resource is labelled ACK-PFAS.com, Nantucket Memorial Airport underneath",
       any(r["label"] == "ACK-PFAS.com" and r["note"] == "Nantucket Memorial Airport" for r in ABOUT_PFAS_RESOURCES))
 check("Toms Way, the Town's spelling", "Toms Way" in flat and "Tom's Way" not in flat.replace("&#39;", "'"))
-check("sign-up button kept", '<a href="/signup" class="btn-secondary">Sign up for PFAS alerts</a>' in page)
+check("sign-up button kept", '<a href="/signup" class="btn-secondary">Sign up for ACKuifer Alerts</a>' in page)
 check("admin no longer edits the old PFAS-link fields",
       "pfas_info_" not in (ROOT / "app/templates/admin.html").read_text())
 

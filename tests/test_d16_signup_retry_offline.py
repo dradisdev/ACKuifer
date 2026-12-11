@@ -179,7 +179,7 @@ pages["confirmed, nothing new"] = r.text.replace("ok@example.org", "ADDR")
 html = sent[0]["html"] if sent else ""
 check("nothing new asked for: the approved 'continue as before' wording",
       "Someone, most likely you, entered this address on the ACKuifer sign-up form. You're already receiving "
-      "PFAS alerts for <strong>Surfside</strong>, and they'll continue as before." in html
+      "ACKuifer Alerts for <strong>Surfside</strong>, and they'll continue as before." in html
       and "Manage my alerts" in html and "asked to add" not in html)
 check("and keeps its subject and heading",
       [m["subject"] for m in sent] == ["Manage your ACKuifer alerts"] and ">You're already subscribed</h2>" in html)
